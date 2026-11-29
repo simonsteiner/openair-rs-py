@@ -54,9 +54,9 @@ cargo run --example parse_file example_data/Switzerland.txt  # parse a fixture f
 
 ## Docs
 
-- `README.md` — what the package is, install, usage, CLI, migrating from 0.1.x; also the PyPI page.
-- `docs/setup.md` — read before building, running hooks, or when a tool disagrees with CI.
-- `docs/releasing.md` — read before touching the release or publish workflows or cutting a release.
-- `docs/reference/` — the OpenAir format spec (`openair-format.txt`) and the upstream crate README; read when parser behaviour is in question.
-- `CHANGELOG.md` — release notes and the `### Unreleased` section to add to.
-- `GLOSSARY.md` — domain terms; use them in code, docs and commit messages.
+- `README.md`: what the package is, install, usage, CLI, migrating from 0.1.x; also the PyPI page.
+- `docs/setup.md`: read before building, running hooks, or when a tool disagrees with CI.
+- `docs/releasing.md`: read before touching the release or publish workflows or cutting a release.
+- `docs/reference/`: the OpenAir format spec (`openair-format.txt`) and the upstream crate README; read when parser behaviour is in question.
+- `CHANGELOG.md`: release notes and the `### Unreleased` section to add to.
+- `GLOSSARY.md`: domain terms; use them in code, docs and commit messages.

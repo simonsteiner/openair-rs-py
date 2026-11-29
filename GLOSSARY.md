@@ -32,7 +32,7 @@ The Rust `openair` crate at glide-rs/openair-rs that this package forks and wrap
 ### Classification
 
 **Class**:
-The `AC` token of an airspace: `A`–`G`, `UNC` for unclassified, or any other token kept verbatim.
+The `AC` token of an airspace: `A`-`G`, `UNC` for unclassified, or any other token kept verbatim.
 _Avoid_: category
 
 **Type**:
