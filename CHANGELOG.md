@@ -15,7 +15,7 @@ Possible log types:
 
 ### Unreleased
 
-- [changed] Dev tooling: the pre-commit token budget runs the shared `check-file-tokens.py` from the `simonsteiner/skills` lefthook remote (pinned to `filetokens.v1.0.0`) instead of a copy in `scripts/hooks/`; the first commit after `uv run lefthook install` needs network once
+- [changed] Dev tooling: the pre-commit token budget (`check-file-tokens.py`) and em/en dash check (`check-dashes.py`) run from the `simonsteiner/skills` lefthook remote (pinned to `hooks.v1.0.0`) instead of a copy in `scripts/hooks/`; the first commit after `uv run lefthook install` needs network once
 
 ### v0.2.1 (2026-09-27)
 

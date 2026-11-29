@@ -69,7 +69,7 @@ On commit, the hooks run against the staged files:
   come from the [simonsteiner/skills](https://github.com/simonsteiner/skills)
   lefthook remote) block any file over 5,000 tokens (bytes / 4) and reject em
   and en dashes in staged files. Files nobody writes by hand, such as the
-  airspace files in `example_data/`, are marked `linguist-generated` in
+  OpenAir files in `example_data/`, are marked `linguist-generated` in
   `.gitattributes` and skipped.
 
 On push, `cargo test --features serde` and `uv run pytest` run.
