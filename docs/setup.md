@@ -65,11 +65,12 @@ On commit, the hooks run against the staged files:
 - **Rust**: `cargo +nightly-2025-10-18 fmt`, then
   `cargo clippy --features python --all-targets -- -D warnings` on the whole crate
 - **Spelling**: `cspell` (project words go in `cspell-dictionary.txt`)
-- **File size**: the `file-tokens` job (its script comes from the
-  [simonsteiner/skills](https://github.com/simonsteiner/skills) lefthook remote) blocks any file over
-  5,000 tokens (bytes / 4) and prints how to split it. Files nobody writes by
-  hand, such as the airspace files in `example_data/`, are marked
-  `linguist-generated` in `.gitattributes` and skipped.
+- **File size and dashes**: the `file-tokens` and `dashes` jobs (their scripts
+  come from the [simonsteiner/skills](https://github.com/simonsteiner/skills)
+  lefthook remote) block any file over 5,000 tokens (bytes / 4) and reject em
+  and en dashes in staged files. Files nobody writes by hand, such as the
+  OpenAir files in `example_data/`, are marked `linguist-generated` in
+  `.gitattributes` and skipped.
 
 On push, `cargo test --features serde` and `uv run pytest` run.
 

@@ -4,12 +4,12 @@
 min_version: 2.0.5 # `args:` on script jobs
 
 remotes:
-  # The shared token-budget script. A tag, never a commit SHA. Bump `ref` to
-  # update; the next commit fetches it.
+  # Shared hook scripts (token budget and dash check). A tag, never a commit SHA.
+  # Bump `ref` to update; the next commit fetches it.
   - git_url: https://github.com/simonsteiner/skills
-    ref: filetokens.v1.0.0
+    ref: hooks.v1.0.0
     configs:
-      - lefthook/file-tokens.yml
+      - lefthook/hooks.yml
 
 pre-commit:
   parallel: true
@@ -22,7 +22,13 @@ pre-commit:
     - name: file-tokens
       script: check-file-tokens.py
       runner: python3
-      args: --max-tokens 5000 {staged_files}
+      args: --max-tokens 5000 -- {staged_files}
+    # Reject em and en dashes in staged files. Same exclusions as file-tokens.
+    # Files that must hold them go in `exclude:`.
+    - name: dashes
+      script: check-dashes.py
+      runner: python3
+      args: -- {staged_files}
   commands:
     ruff-check:
       priority: 1
