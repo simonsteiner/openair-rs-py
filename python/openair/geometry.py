@@ -6,6 +6,11 @@ draw every geometry as a ring of points. Arcs (``DB``) and arc segments
 circle (``DC``) becomes `CIRCLE_POINTS` points.
 
 Points are ``(lat, lng)`` tuples in decimal degrees.
+
+A shape that crosses the antimeridian (180 degrees of longitude) has points on
+both sides of it, and drawn on a flat map its ring spans the whole world.
+`split_ring_at_antimeridian` and `split_line_at_antimeridian` cut it into parts
+that each stay on one side.
 """
 
 import math
@@ -25,6 +30,9 @@ CIRCLE_POINTS = 36
 
 # Metres per degree of latitude used for circles.
 _METERS_PER_DEGREE = 111320.0
+
+# Longitude of the antimeridian, where shapes are cut.
+ANTIMERIDIAN = 180.0
 
 LatLng = tuple[float, float]
 
@@ -78,7 +86,8 @@ def _destination(
         math.sin(theta) * math.sin(delta) * math.cos(phi1),
         math.cos(delta) - math.sin(phi1) * math.sin(phi2),
     )
-    # Keep the longitude in [-180, 180) for arcs that cross the antimeridian.
+    # Fold the longitude into [-180, 180); a shape that crosses the antimeridian
+    # is cut there by split_ring_at_antimeridian.
     return math.degrees(phi2), (math.degrees(lambda2) + 540.0) % 360.0 - 180.0
 
 
@@ -220,7 +229,180 @@ def circle_to_points(geom: CircleGeometry) -> list[LatLng]:
     return points
 
 
+def _append(points: list[LatLng], point: LatLng) -> None:
+    """Append a point unless it repeats the last one."""
+    if not points or points[-1] != point:
+        points.append(point)
+
+
+def _is_east(point: LatLng) -> bool:
+    """Return whether a continuous point lies past the antimeridian."""
+    return point[1] > ANTIMERIDIAN
+
+
+def _crossing(a: LatLng, b: LatLng) -> LatLng:
+    """Return where the straight edge from a to b crosses the antimeridian."""
+    (lat1, lng1), (lat2, lng2) = a, b
+    t = (ANTIMERIDIAN - lng1) / (lng2 - lng1)
+    return lat1 + (lat2 - lat1) * t, ANTIMERIDIAN
+
+
+def _continuous(points: Sequence[LatLng], closed: bool) -> list[LatLng] | None:
+    """Return the points with no step between neighbours over 180 degrees of longitude.
+
+    Each longitude is moved by whole turns to within 180 degrees of the one
+    before, and then the whole shape by whole turns so that its westernmost
+    point lies in [-180, 180). A longitude that needs no move keeps its value.
+    Returns None for a ring that goes around a pole, or for a shape 360 degrees
+    of longitude or wider: neither can be cut at the antimeridian into parts.
+    """
+    shifted: list[LatLng] = []
+    for lat, lng in points:
+        if shifted:
+            turns = round((shifted[-1][1] - lng) / 360.0)
+            if turns:
+                lng += 360.0 * turns
+        shifted.append((lat, lng))
+    if closed and abs(shifted[-1][1] - shifted[0][1]) > 180.0:
+        return None
+    west = min(lng for _, lng in shifted)
+    if max(lng for _, lng in shifted) - west >= 360.0:
+        return None
+    turns = math.floor((west + 180.0) / 360.0)
+    if turns:
+        shifted = [(lat, lng - 360.0 * turns) for lat, lng in shifted]
+    return shifted
+
+
+def _fold(part: list[LatLng]) -> list[LatLng]:
+    """Move a part that lies east of the antimeridian back by one turn."""
+    if any(_is_east(point) for point in part):
+        return [(lat, lng - 360.0) for lat, lng in part]
+    return part
+
+
+class _Chain:
+    """A run of a ring on one side of the antimeridian, between two crossings."""
+
+    def __init__(self, east: bool, start: int, points: list[LatLng]) -> None:
+        self.east = east
+        self.start = start  # index of the crossing it starts at
+        self.end = start  # index of the crossing it ends at, set when it does
+        self.points = points
+
+
+def _chains(ring: list[LatLng]) -> tuple[list[_Chain], list[float]]:
+    """Cut a ring that crosses the antimeridian into chains.
+
+    Returns the chains and the latitude of each crossing; a chain starts and
+    ends at a crossing, given by its index.
+    """
+    start = next(
+        i for i in range(len(ring)) if _is_east(ring[i - 1]) != _is_east(ring[i])
+    )
+    ring = ring[start:] + ring[:start]
+    first = _crossing(ring[-1], ring[0])
+    crossings = [first[0]]
+    chains: list[_Chain] = []
+    chain = _Chain(_is_east(ring[0]), 0, [first])
+    for i, point in enumerate(ring):
+        _append(chain.points, point)
+        following = ring[(i + 1) % len(ring)]
+        if _is_east(point) == _is_east(following):
+            continue
+        if i == len(ring) - 1:
+            crossing, chain.end = first, 0
+        else:
+            crossing = _crossing(point, following)
+            crossings.append(crossing[0])
+            chain.end = len(crossings) - 1
+        _append(chain.points, crossing)
+        chains.append(chain)
+        chain = _Chain(_is_east(following), chain.end, [crossing])
+    return chains, crossings
+
+
+def _partners(crossings: list[float]) -> dict[int, int]:
+    """Pair the crossings that bound the same stretch of the antimeridian inside the ring.
+
+    Sorted by latitude, the antimeridian enters and leaves the inside of a
+    simple ring in turn, so the crossings pair up first with second, third with
+    fourth.
+    """
+    order = sorted(range(len(crossings)), key=crossings.__getitem__)
+    partners = {}
+    for low, high in zip(order[::2], order[1::2], strict=True):
+        partners[low], partners[high] = high, low
+    return partners
+
+
+def split_ring_at_antimeridian(points: Sequence[LatLng]) -> list[list[LatLng]]:
+    """Cut a ring that crosses the antimeridian into rings on either side of it.
+
+    This is what RFC 7946 (section 3.1.9) asks of GeoJSON. Arcs and polygons
+    whose points lie on both sides of 180 degrees give longitudes that jump by
+    almost 360 degrees, and a ring drawn through them wraps around the map.
+
+    Each part runs along the antimeridian where it was cut, at longitude 180
+    on the west side and -180 on the east side, and is not closed; parts west
+    of the antimeridian come first. A ring that does not cross it is returned
+    as the one part, with its values unchanged if all of them lie in
+    [-180, 180). So is a ring that goes around a pole, which cannot be cut
+    into parts, and a ring that crosses itself where the cut would need it
+    not to.
+    """
+    ring = _continuous(points, closed=True)
+    if ring is None or len(ring) < 3:
+        return [list(points)]
+    if not any(_is_east(point) for point in ring):
+        return [ring]
+    chains, crossings = _chains(ring)
+    partners = _partners(crossings)
+    parts: list[list[LatLng]] = []
+    for east in (False, True):
+        by_start = {chain.start: chain for chain in chains if chain.east == east}
+        while by_start:
+            first = by_start.pop(next(iter(by_start)))
+            part = list(first.points)
+            target = partners[first.end]
+            while target != first.start:
+                chain = by_start.pop(target, None)
+                if chain is None:
+                    return [list(points)]  # crosses itself
+                for point in chain.points:
+                    _append(part, point)
+                target = partners[chain.end]
+            if len(part) > 1 and part[-1] == part[0]:
+                part.pop()
+            if len(part) >= 3:
+                parts.append(_fold(part))
+    return parts
+
+
+def split_line_at_antimeridian(points: Sequence[LatLng]) -> list[list[LatLng]]:
+    """Cut a line that crosses the antimeridian into lines on either side of it.
+
+    The line counterpart of `split_ring_at_antimeridian`: each part ends at
+    longitude 180 or starts at -180 where it was cut. A line that does not
+    cross the antimeridian is returned as the one part.
+    """
+    line = _continuous(points, closed=False)
+    if line is None:
+        return [list(points)]
+    if not any(_is_east(point) for point in line):
+        return [line]
+    parts = [[line[0]]]
+    for a, b in zip(line, line[1:], strict=False):
+        if _is_east(a) != _is_east(b):
+            crossing = _crossing(a, b)
+            _append(parts[-1], crossing)
+            parts.append([crossing])
+        _append(parts[-1], b)
+    return [_fold(part) for part in parts if len(part) >= 2]
+
+
 __all__ = [
+    "ANTIMERIDIAN",
     "ARC_STEP_DEGREES",
     "CIRCLE_POINTS",
     "LatLng",
@@ -229,4 +411,6 @@ __all__ = [
     "interpolate_arc_segment",
     "polygon_to_points",
     "segment_to_points",
+    "split_line_at_antimeridian",
+    "split_ring_at_antimeridian",
 ]

@@ -12,6 +12,8 @@ from openair.geometry import (
     interpolate_arc_segment,
     polygon_to_points,
     segment_to_points,
+    split_line_at_antimeridian,
+    split_ring_at_antimeridian,
 )
 from openair.model import Arc, ArcSegment, CircleGeometry, Point, PolygonGeometry
 
@@ -118,16 +120,6 @@ class TestArc:
         assert distances[0] == pytest.approx(3 * NM, abs=0.01)
         assert distances[-1] == pytest.approx(3.3 * NM, rel=1e-3)
 
-    def test_longitude_is_folded_into_range_at_the_antimeridian(self) -> None:
-        # the ring is not split, so it spans the map: see "Carried over as it
-        # was" in docs/geojson-kml-export.md
-        segment = ArcSegment(
-            center=Point(lat=0.0, lng=179.99), radius=5.0, start_angle=0, end_angle=180
-        )
-        points = interpolate_arc_segment(segment)
-        assert all(-180.0 <= lng < 180.0 for _, lng in points)
-        assert min(lng for _, lng in points) < -179.0
-
     def test_incomplete_arc_has_no_points(self) -> None:
         assert interpolate_arc(Arc(center=CENTER, start=Point(46.1, 8.0))) == []
         assert interpolate_arc(Arc()) == []
@@ -201,3 +193,105 @@ class TestCircle:
         self, geom: CircleGeometry
     ) -> None:
         assert circle_to_points(geom) == []
+
+
+def span(part: list[LatLng]) -> float:
+    longitudes = [lng for _, lng in part]
+    return max(longitudes) - min(longitudes)
+
+
+class TestAntimeridian:
+    """Shapes that cross 180 degrees of longitude are cut into parts."""
+
+    def test_arc_segment_is_cut_into_a_part_on_each_side(self) -> None:
+        # V X=17:00:00 S 179:59:00 E, DA 5,0,180: folded, its longitudes ran
+        # from -179.994 to 179.998 and the ring spanned the map
+        center = Point(lat=-17.0, lng=179 + 59 / 60)
+        segment = ArcSegment(center=center, radius=5.0, start_angle=0, end_angle=180)
+        points = interpolate_arc_segment(segment)
+        assert all(-180.0 <= lng < 180.0 for _, lng in points)
+        west, east = split_ring_at_antimeridian(points)
+        assert max(lng for _, lng in west) == 180.0
+        assert min(lng for _, lng in east) == -180.0
+        assert all(lng > 179.9 for _, lng in west)
+        assert all(lng < -179.9 for _, lng in east)
+        # every arc point is in one part, plus two crossings in each
+        assert len(west) + len(east) == len(points) + 4
+
+    def test_polygon_with_points_on_both_sides(self) -> None:
+        # each part keeps the direction of the ring, here clockwise
+        ring = [(-10.0, 179.0), (-10.0, -179.0), (-11.0, -179.0), (-11.0, 179.0)]
+        assert split_ring_at_antimeridian(ring) == [
+            [(-11.0, 180.0), (-11.0, 179.0), (-10.0, 179.0), (-10.0, 180.0)],
+            [(-10.0, -180.0), (-10.0, -179.0), (-11.0, -179.0), (-11.0, -180.0)],
+        ]
+
+    def test_crossing_points_lie_on_the_edges_they_cut(self) -> None:
+        ring = [(0.0, 179.0), (2.0, -179.0), (-2.0, -179.0)]
+        west, east = split_ring_at_antimeridian(ring)
+        assert (1.0, 180.0) in west
+        assert (-1.0, 180.0) in west
+        assert (1.0, -180.0) in east
+        assert (-1.0, -180.0) in east
+
+    def test_circle_past_180_is_cut_and_folded(self) -> None:
+        geom = CircleGeometry(centerpoint={"lat": -17.0, "lng": 179.99}, radius=5.0)
+        points = circle_to_points(geom)
+        assert max(lng for _, lng in points) > 180.0  # not folded by itself
+        parts = split_ring_at_antimeridian(points)
+        assert len(parts) == 2
+        for part in parts:
+            assert all(-180.0 <= lng <= 180.0 for _, lng in part)
+            assert span(part) < 0.2
+
+    def test_concave_ring_is_cut_into_three(self) -> None:
+        # a U whose arms reach east across the antimeridian: the base stays
+        # west, and each arm leaves a part of its own east
+        u_shape = [
+            (0.0, 179.0),
+            (0.0, -179.0),
+            (1.0, -179.0),
+            (1.0, 179.5),
+            (2.0, 179.5),
+            (2.0, -179.0),
+            (3.0, -179.0),
+            (3.0, 179.0),
+        ]
+        west, *east = split_ring_at_antimeridian(u_shape)
+        assert sorted(west) == sorted(
+            [(0.0, 179.0), (0.0, 180.0), (1.0, 180.0), (1.0, 179.5),
+             (2.0, 179.5), (2.0, 180.0), (3.0, 180.0), (3.0, 179.0)]
+        )  # fmt: skip
+        assert sorted(map(sorted, east)) == [
+            [(0.0, -180.0), (0.0, -179.0), (1.0, -180.0), (1.0, -179.0)],
+            [(2.0, -180.0), (2.0, -179.0), (3.0, -180.0), (3.0, -179.0)],
+        ]
+
+    def test_ring_that_does_not_cross_is_unchanged(self) -> None:
+        ring = [(46.0, 8.0), (46.1, -0.0), (46.1, 8.1)]
+        [part] = split_ring_at_antimeridian(ring)
+        assert part == ring
+        assert math.copysign(1.0, part[1][1]) == -1.0  # -0.0 stays -0.0
+
+    def test_ring_touching_180_is_not_cut(self) -> None:
+        ring = [(0.0, 179.0), (1.0, 180.0), (2.0, 179.0)]
+        assert split_ring_at_antimeridian(ring) == [ring]
+        ring = [(0.0, -179.0), (1.0, -180.0), (2.0, -179.0)]
+        assert split_ring_at_antimeridian(ring) == [ring]
+
+    def test_ring_around_a_pole_is_left_as_it_is(self) -> None:
+        ring = [(85.0, lng) for lng in (-180.0, -90.0, 0.0, 90.0)]
+        assert split_ring_at_antimeridian(ring) == [ring]
+
+    def test_line_is_cut_into_two(self) -> None:
+        line = [(-10.0, 179.0), (-12.0, -179.0)]
+        assert split_line_at_antimeridian(line) == [
+            [(-10.0, 179.0), (-11.0, 180.0)],
+            [(-11.0, -180.0), (-12.0, -179.0)],
+        ]
+
+    def test_line_that_does_not_cross_is_unchanged(self) -> None:
+        line = [(-10.0, 179.0), (-12.0, 179.5)]
+        assert split_line_at_antimeridian(line) == [line]
+        line = [(-10.0, 180.0), (-12.0, -179.5)]  # starts on the antimeridian
+        assert split_line_at_antimeridian(line) == [[(-10.0, -180.0), (-12.0, -179.5)]]

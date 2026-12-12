@@ -91,6 +91,30 @@ counting, so A, B, A is a line obstacle in GeoJSON and KML. No file in
 `example_data/` has such a polygon; the orientation changes the order of the
 positions, not the shape.
 
+**Shapes are cut at the antimeridian.** Both apps folded longitudes into
+-180 to 180 degrees, so an arc, a circle or a polygon across 180 degrees had
+points on both sides, and its ring spanned the whole map. Repro:
+`V X=17:00:00 S 179:59:00 E` and `DA 5,0,180` gave longitudes from -179.994 to
+179.998. `openair.geometry` now cuts such a ring into parts, one on each side,
+that meet the antimeridian at 180 and -180. In GeoJSON the parts form a
+`MultiPolygon` (a `MultiLineString` for a line obstacle), as RFC 7946 section
+3.1.9 asks; each ring is closed, counterclockwise and at least four positions
+long. A shape that does not cross keeps its single `Polygon` or `LineString`
+and its coordinates: the output for every file in `example_data/` (none
+crosses) is byte-for-byte what it was. Two cases are left as they were: a ring
+around a pole, which has no inside on either side to cut it into, and a
+self-intersecting ring whose crossings cannot be paired.
+
+KML is cut the same way, into one `MultiGeometry` of a solid per part, with no
+wall along the cut. Keeping one solid with continuous longitudes past 180
+(`180.002`) was the alternative, but the KML reference limits longitudes to
+-180 to 180 (`angle180`), and nothing Google publishes says how Google Earth
+fills a polygon whose edge crosses 180 degrees; a KML support forum answer says
+filled polygons are drawn on the latitude-longitude plane, where such a ring
+goes the long way round. Parts that each stay on one side are within the
+reference and draw the same in every viewer. This was not tried in Google
+Earth.
+
 **Logging.** A library does not print and cannot use an app's logging helper.
 `openair.geojson` and `openair.kml` log on loggers of those names: a warning
 for each airspace that is skipped. There is no `verbose` parameter.
@@ -110,7 +134,7 @@ against its simplekml output for nine files: an airspace from the ground is one
 polygon extruded down from its upper bound, an airspace above the ground is a
 `MultiGeometry` of top, bottom and walls, a two-point polygon is a line.
 
-Four things differ, on purpose:
+Five things differ, on purpose:
 
 - **Airspaces above the ground are coloured.** simplekml dropped the styles of
   polygons inside a `MultiGeometry`, so those placemarks had no `styleUrl` and
@@ -122,6 +146,8 @@ Four things differ, on purpose:
 - **Coordinates are plain decimals of at most 7 places** (about 1 cm). Python's
   `repr` wrote a number below 1e-4 with an exponent, which KML does not allow.
   It also takes France down to 12.0 MB.
+- **An airspace across the antimeridian is cut** into one solid per side, with
+  no wall along the cut; see "Shapes are cut at the antimeridian" above.
 
 ## Colours and units
 
@@ -160,9 +186,6 @@ a later change of its own, not part of this move.
 - `CircleGeometry.centerpoint` is the parser's `{"lat", "lng"}` dict (a
   `[lat, lng]` pair also works), while an arc's centre is a `Point`
 - An airspace dict without an upper bound converts to ground, not unlimited
-- Longitudes are folded into -180 to 180 degrees, so a shape that crosses the
-  antimeridian is not split and spans the whole map. No file in `example_data/`
-  crosses it
 - KML walls take the altitude mode of the upper bound, so an airspace from a
   height above ground up to a height above sea level has walls that start too
   low

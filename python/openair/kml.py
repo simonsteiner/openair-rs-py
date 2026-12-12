@@ -17,6 +17,10 @@ Each airspace becomes one placemark in the colour of its display class:
   a bottom face and one wall per edge.
 - A polygon of two points is a line obstacle and becomes a ``LineString``.
 
+An airspace that crosses the antimeridian is cut there into parts on either
+side, as in `openair.geojson`, and the placemark holds the geometry of each
+part in one ``MultiGeometry``. No wall is drawn along the cut.
+
 Heights above mean sea level and flight levels are ``absolute``; ground and
 heights above ground are ``relativeToGround``. An unlimited upper bound is
 drawn at `UNLIMITED_ALTITUDE_M`, an other altitude at 0 m. An airspace that
@@ -30,7 +34,13 @@ from typing import Any
 from xml.sax.saxutils import escape
 
 from openair.colors import LINE_OBSTACLE_COLOR, get_airspace_color
-from openair.geometry import circle_to_points, polygon_to_points
+from openair.geometry import (
+    ANTIMERIDIAN,
+    circle_to_points,
+    polygon_to_points,
+    split_line_at_antimeridian,
+    split_ring_at_antimeridian,
+)
 from openair.model import (
     UNNAMED,
     Airspace,
@@ -127,18 +137,29 @@ def _at(ring: Ring, altitude_m: float) -> list[Position]:
     return [(lng, lat, altitude_m) for lng, lat in ring]
 
 
-def _solid(ring: Ring, airspace: Airspace) -> str:
-    """Return the geometry of a closed ring between the bounds of an airspace."""
+def _on_cut(lng1: float, lng2: float) -> bool:
+    """Return whether an edge runs along the antimeridian, where a ring was cut."""
+    return abs(lng1) == ANTIMERIDIAN and abs(lng2) == ANTIMERIDIAN
+
+
+def _faces(ring: Ring, airspace: Airspace, cut: bool) -> list[str]:
+    """Return the polygons of a closed ring between the bounds of an airspace.
+
+    If the ring is one part of an airspace that was cut at the antimeridian,
+    the edges along the cut get no wall.
+    """
     lower_mode, lower_m = _altitude(airspace.lower_bound)
     upper_mode, upper_m = _altitude(airspace.upper_bound)
     if _starts_at_ground(airspace.lower_bound):
-        return _polygon(_at(ring, upper_m), upper_mode, extrude=1)
+        return [_polygon(_at(ring, upper_m), upper_mode, extrude=1)]
     faces = [
         _polygon(_at(ring, upper_m), upper_mode, extrude=0),
         _polygon(_at(ring, lower_m), lower_mode, extrude=0),
     ]
     # The walls take the altitude mode of the upper bound for both edges.
     for (lng1, lat1), (lng2, lat2) in zip(ring, ring[1:], strict=False):
+        if cut and _on_cut(lng1, lng2):
+            continue
         wall = [
             (lng1, lat1, lower_m),
             (lng2, lat2, lower_m),
@@ -147,21 +168,37 @@ def _solid(ring: Ring, airspace: Airspace) -> str:
             (lng1, lat1, lower_m),
         ]
         faces.append(_polygon(wall, upper_mode, extrude=0))
-    return "<MultiGeometry>" + "".join(faces) + "</MultiGeometry>"
+    return faces
 
 
-def _ring(airspace: Airspace) -> Ring:
-    """Return the ring of an airspace, closed if it has three points or more."""
+def _multi(elements: list[str]) -> str:
+    """Return one element as it is, several in a ``MultiGeometry``."""
+    if len(elements) == 1:
+        return elements[0]
+    return "<MultiGeometry>" + "".join(elements) + "</MultiGeometry>"
+
+
+def _parts(airspace: Airspace) -> tuple[bool, list[Ring]]:
+    """Return whether an airspace is a line obstacle, and its parts.
+
+    A part of a polygon or circle is a closed ring. An airspace that does not
+    cross the antimeridian has one part; one with fewer than two points has
+    none.
+    """
     geom = airspace.geom
     if isinstance(geom, PolygonGeometry):
-        ring = [(lng, lat) for lat, lng in polygon_to_points(geom)]
+        points = polygon_to_points(geom)
     elif isinstance(geom, CircleGeometry):
-        ring = [(lng, lat) for lat, lng in circle_to_points(geom)]
+        points = circle_to_points(geom)
     else:
-        return []
-    if len(ring) >= 3:
-        ring.append(ring[0])
-    return ring
+        return False, []
+    if len(points) < 2:
+        return False, []
+    if len(points) == 2:
+        lines = split_line_at_antimeridian(points)
+        return True, [[(lng, lat) for lat, lng in line] for line in lines]
+    rings = split_ring_at_antimeridian(points)
+    return False, [[(lng, lat) for lat, lng in [*ring, ring[0]]] for ring in rings]
 
 
 def _style(styles: dict[str, str], element: str, hex_color: str) -> str:
@@ -176,16 +213,24 @@ def _style(styles: dict[str, str], element: str, hex_color: str) -> str:
 
 def _placemark(airspace: Airspace, styles: dict[str, str]) -> str | None:
     """Return the placemark of one airspace, or None if it has nothing to draw."""
-    ring = _ring(airspace)
-    if len(ring) < 2:
+    is_line, parts = _parts(airspace)
+    if not parts:
         return None
     airspace_class = airspace.airspace_class
-    if len(ring) == 2:
+    if is_line:
         style_id = _style(styles, "LineStyle", LINE_OBSTACLE_COLOR)
-        geometry = f"<LineString>{_coordinates(_at(ring, 0.0))}</LineString>"
+        geometry = _multi(
+            [
+                f"<LineString>{_coordinates(_at(line, 0.0))}</LineString>"
+                for line in parts
+            ]
+        )
     else:
         style_id = _style(styles, "PolyStyle", get_airspace_color(airspace_class))
-        geometry = _solid(ring, airspace)
+        cut = len(parts) > 1
+        geometry = _multi(
+            [face for ring in parts for face in _faces(ring, airspace, cut)]
+        )
     description = (
         f"{airspace.name or UNNAMED} ({airspace_class})\n"
         f"Lower: {airspace.lower_bound.to_text()}\n"
