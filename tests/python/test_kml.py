@@ -219,23 +219,43 @@ class TestAntimeridian:
         for wall in walls:
             assert {abs(lng) for lng, _, _ in wall} != {180.0}
 
-    def test_boundary_on_180_keeps_its_wall(self) -> None:
-        # the notch's west edge runs along 180 from 7 to 3 degrees north: a
-        # boundary of the airspace with nothing on the other side, not a cut
-        notch = [
-            (0.0, 175.0), (10.0, 175.0), (10.0, -175.0), (7.0, -175.0),
-            (7.0, 180.0), (3.0, 180.0), (3.0, -175.0), (0.0, -175.0),
-        ]  # fmt: skip
+    @pytest.mark.parametrize(
+        ("ring", "wall"),
+        [
+            # the notch's west edge runs along 180 from 7 to 3 degrees north,
+            # with the airspace west of it
+            (
+                [
+                    (0.0, 175.0), (10.0, 175.0), (10.0, -175.0), (7.0, -175.0),
+                    (7.0, 180.0), (3.0, 180.0), (3.0, -175.0), (0.0, -175.0),
+                ],
+                [3.0, 7.0],
+            ),
+            # an edge along 180 from 8 to 5 degrees north, with the airspace
+            # east of it
+            (
+                [
+                    (0.0, 175.0), (0.0, -175.0), (10.0, -175.0), (8.0, -179.0),
+                    (8.0, 180.0), (5.0, 180.0), (2.0, -179.0), (2.0, 175.0),
+                ],
+                [5.0, 8.0],
+            ),
+        ],
+    )  # fmt: skip
+    def test_boundary_on_180_keeps_its_wall(
+        self, ring: list[tuple[float, float]], wall: list[float]
+    ) -> None:
+        # a boundary of the airspace with nothing on the other side, not a cut
         lower = Altitude(AltitudeType.FEET_AMSL, 5000)
         upper = Altitude(AltitudeType.FLIGHT_LEVEL, 95)
-        mark = placemark(airspace(lower, upper, geom=polygon(notch)))
+        mark = placemark(airspace(lower, upper, geom=polygon(ring)))
         walls = self.walls(mark.findall("k:MultiGeometry/k:Polygon", NS))
         on_180 = [
-            sorted({q[1] for q in wall})
-            for wall in walls
-            if {abs(q[0]) for q in wall} == {180.0}
+            sorted({q[1] for q in w})
+            for w in walls
+            if {abs(q[0]) for q in w} == {180.0}
         ]
-        assert on_180 == [[3.0, 7.0]]
+        assert on_180 == [wall]
 
     def test_line_obstacle_is_two_lines(self) -> None:
         geom = polygon([(-10.0, 179.0), (-12.0, -179.0)])

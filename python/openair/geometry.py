@@ -376,8 +376,26 @@ def _partners(crossings: list[tuple[float, float]]) -> dict[int, int]:
     return partners
 
 
+def _on_the_cut(chains: list[_Chain]) -> set[frozenset[int]]:
+    """Return the crossings of each chain that runs only along the antimeridian.
+
+    Such a chain is an edge of the ring lying on the antimeridian, with the
+    inside of the ring on the other side. It makes no part of its own, and the
+    part on the other side runs along the same stretch: that stretch is a real
+    edge there, not a cut.
+    """
+    return {
+        frozenset((chain.start, chain.end))
+        for chain in chains
+        if all(lng == _cut_lng(chain.east) for _, lng in chain.points)
+    }
+
+
 def _join(
-    first: _Chain, by_start: dict[int, _Chain], partners: dict[int, int]
+    first: _Chain,
+    by_start: dict[int, _Chain],
+    partners: dict[int, int],
+    on_the_cut: set[frozenset[int]],
 ) -> RingPart | None:
     """Join a chain with the chains that close a part with it, along the cut.
 
@@ -386,29 +404,35 @@ def _join(
     """
     points = list(first.points)
     cut_edges = set()
-    target = partners[first.end]
-    while target != first.start:
-        chain = by_start.pop(target, None)
+    end = first.end
+    while partners[end] != first.start:
+        chain = by_start.pop(partners[end], None)
         if chain is None:
             return None
-        if points[-1] != chain.points[0]:
+        if (
+            points[-1] != chain.points[0]
+            and frozenset((end, chain.start)) not in on_the_cut
+        ):
             cut_edges.add(len(points) - 1)
         for point in chain.points:
             _append(points, point)
-        target = partners[chain.end]
+        end = chain.end
     if len(points) > 1 and points[-1] == points[0]:
         points.pop()
-    else:
+    elif frozenset((end, first.start)) not in on_the_cut:
         cut_edges.add(len(points) - 1)
     return RingPart(points, frozenset(cut_edges))
 
 
-def _join_side(chains: list[_Chain], partners: dict[int, int]) -> list[RingPart] | None:
+def _join_side(
+    chains: list[_Chain], partners: dict[int, int], on_the_cut: set[frozenset[int]]
+) -> list[RingPart] | None:
     """Return the parts the chains on one side make, or None as `_join` does."""
     by_start = {chain.start: chain for chain in chains}
     parts = []
     while by_start:
-        part = _join(by_start.pop(next(iter(by_start))), by_start, partners)
+        first = by_start.pop(next(iter(by_start)))
+        part = _join(first, by_start, partners, on_the_cut)
         if part is None:
             return None
         if len(part.points) >= 3:
@@ -429,9 +453,10 @@ def split_ring_parts_at_antimeridian(points: Sequence[LatLng]) -> list[RingPart]
         return [RingPart(ring.unmoved(), frozenset())]
     chains, crossings = _chains(ring)
     partners = _partners(crossings)
+    on_the_cut = _on_the_cut(chains)
     parts = []
     for east in (False, True):
-        side = _join_side([c for c in chains if c.east == east], partners)
+        side = _join_side([c for c in chains if c.east == east], partners, on_the_cut)
         if side is None:
             return [RingPart(list(points), frozenset())]  # crosses itself
         parts += side

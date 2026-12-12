@@ -326,6 +326,24 @@ class TestAntimeridian:
         assert west.cut_edges == {3, 5}
         assert [part.cut_edges for part in east] == [{3}, {3}]
 
+    def test_edge_on_180_with_the_ring_east_of_it_is_not_cut(self) -> None:
+        # the edge from 8 to 5 degrees north runs along 180 with the ring east
+        # of it: the east part's edge there is a boundary, the one from 2 to 0
+        # degrees north is the cut
+        ring = [
+            (0.0, 175.0), (0.0, -175.0), (10.0, -175.0), (8.0, -179.0),
+            (8.0, 180.0), (5.0, 180.0), (2.0, -179.0), (2.0, 175.0),
+        ]  # fmt: skip
+        west, east = split_ring_parts_at_antimeridian(ring)
+        assert west == RingPart(
+            [(2.0, 180.0), (2.0, 175.0), (0.0, 175.0), (0.0, 180.0)], frozenset({3})
+        )
+        assert east.points == [
+            (0.0, -180.0), (0.0, -175.0), (10.0, -175.0), (8.0, -179.0),
+            (8.0, -180.0), (5.0, -180.0), (2.0, -179.0), (2.0, -180.0),
+        ]  # fmt: skip
+        assert east.cut_edges == {7}
+
     def test_point_moved_by_a_turn_is_given_on_its_neighbours_side(self) -> None:
         # kept as -180, the ring would run 179, -180, 179 and wrap the map
         assert split_ring_at_antimeridian([(0.0, 179.0), (1.0, -180.0), (2.0, 179.0)]) == [
