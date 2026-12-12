@@ -30,7 +30,7 @@ cargo run --example parse_file example_data/Switzerland.txt  # parse a fixture f
 
 ### Export modules
 
-- **The export is pure Python with no dependencies.** `openair.model`, `geometry`, `geojson`, `kml`, `colors` and `units` use only the standard library; KML is written by hand, not with a KML library.
+- **The export is pure Python with no dependencies.** `openair.model`, `geometry`, `antimeridian`, `geojson`, `kml`, `colors` and `units` use only the standard library; KML is written by hand, not with a KML library.
 - **Exports never print.** They log skipped airspaces on the `openair.geojson` and `openair.kml` loggers.
 - **`class` in exported output is the display class.** `display_class()` in `openair.model` derives it from the raw tokens; the model keeps the raw tokens in `class_` and `type_`.
 
@@ -64,7 +64,7 @@ cargo run --example parse_file example_data/Switzerland.txt  # parse a fixture f
 - `README.md`: what the package is, install, usage, CLI, migrating from 0.1.x; also the PyPI page.
 - `docs/setup.md`: read before building, running hooks, or when a tool disagrees with CI.
 - `docs/releasing.md`: read before touching the release or publish workflows or cutting a release.
-- `docs/geojson-kml-export.md`: read before changing `openair.model`, `geojson`, `kml`, `geometry` or `colors`; it records which behaviour was chosen where the two apps this code came from differed.
+- `docs/geojson-kml-export.md`: read before changing `openair.model`, `geojson`, `kml`, `geometry`, `antimeridian` or `colors`; it records which behaviour was chosen where the two apps this code came from differed.
 - `docs/reference/`: the OpenAir format spec (`openair-format.txt`) and the upstream crate README; read when parser behaviour is in question.
 - `CHANGELOG.md`: release notes and the `### Unreleased` section to add to.
 - `GLOSSARY.md`: domain terms; use them in code, docs and commit messages.

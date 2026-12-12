@@ -95,7 +95,7 @@ positions, not the shape.
 -180 to 180 degrees, so an arc, a circle or a polygon across 180 degrees had
 points on both sides, and its ring spanned the whole map. Repro:
 `V X=17:00:00 S 179:59:00 E` and `DA 5,0,180` gave longitudes from -179.994 to
-179.998. `openair.geometry` now cuts such a ring into parts, one on each side,
+179.998. `openair.antimeridian` now cuts such a ring into parts, one on each side,
 that meet the antimeridian at 180 and -180. In GeoJSON the parts form a
 `MultiPolygon` (a `MultiLineString` for a line obstacle), as RFC 7946 section
 3.1.9 asks; each ring is closed, counterclockwise and at least four positions
