@@ -105,8 +105,21 @@ def _starts_at_ground(lower_bound: Altitude) -> bool:
     return False
 
 
+def _decimal(value: float) -> str:
+    """Return a number as a plain decimal of at most 7 places (about 1 cm).
+
+    ``repr`` would write small numbers with an exponent (``2.7e-05``), which
+    KML coordinates do not allow.
+    """
+    text = f"{value:.7f}".rstrip("0").rstrip(".")
+    return "0" if text == "-0" else text
+
+
 def _coordinates(positions: Iterable[Position]) -> str:
-    text = " ".join(f"{lng},{lat},{float(alt)}" for lng, lat, alt in positions)
+    text = " ".join(
+        f"{_decimal(lng)},{_decimal(lat)},{_decimal(alt)}"
+        for lng, lat, alt in positions
+    )
     return f"<coordinates>{text}</coordinates>"
 
 

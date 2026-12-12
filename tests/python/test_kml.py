@@ -5,6 +5,7 @@ solids without it.
 """
 
 import logging
+import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -161,6 +162,15 @@ class TestSolid:
         assert mark.find("k:Polygon", NS) is None
         [line] = mark.findall("k:LineString", NS)
         assert [p[:2] for p in positions(line)] == [(8.4, 46.9), (8.5, 46.95)]
+
+    def test_coordinates_are_plain_decimals(self) -> None:
+        # a small circle on the prime meridian and the equator gives
+        # coordinates near 0, which repr writes with an exponent
+        geom = CircleGeometry(centerpoint={"lat": 0.0, "lng": 0.0}, radius=1.0)
+        text = convert_airspace_to_kml([airspace(GND, GND, geom=geom)])
+        coordinates = " ".join(re.findall(r"<coordinates>(.*?)</coordinates>", text))
+        assert "e" not in coordinates
+        assert "0.0166367,0" in coordinates
 
 
 class TestPlacemark:

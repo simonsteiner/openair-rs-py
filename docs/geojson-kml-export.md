@@ -110,7 +110,7 @@ against its simplekml output for nine files: an airspace from the ground is one
 polygon extruded down from its upper bound, an airspace above the ground is a
 `MultiGeometry` of top, bottom and walls, a two-point polygon is a line.
 
-Three things differ, on purpose:
+Four things differ, on purpose:
 
 - **Airspaces above the ground are coloured.** simplekml dropped the styles of
   polygons inside a `MultiGeometry`, so those placemarks had no `styleUrl` and
@@ -119,6 +119,9 @@ Three things differ, on purpose:
   file is about half the size (France: 16.8 MB instead of 32.8 MB).
 - **An unnamed airspace has no `<name>`** and is described as
   `Unnamed airspace`.
+- **Coordinates are plain decimals of at most 7 places** (about 1 cm). Python's
+  `repr` wrote a number below 1e-4 with an exponent, which KML does not allow.
+  It also takes France down to 12.1 MB.
 
 ## Colours and units
 
