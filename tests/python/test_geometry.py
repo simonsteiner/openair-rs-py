@@ -1,0 +1,192 @@
+"""Tests for turning arcs, polygons and circles into points."""
+
+import math
+
+import pytest
+
+from openair.geometry import (
+    CIRCLE_POINTS,
+    LatLng,
+    circle_to_points,
+    interpolate_arc,
+    interpolate_arc_segment,
+    polygon_to_points,
+    segment_to_points,
+)
+from openair.model import Arc, ArcSegment, CircleGeometry, Point, PolygonGeometry
+
+CENTER = Point(lat=46.0, lng=8.0)
+NM = 1852.0
+
+
+def distance_m(a: LatLng, b: LatLng) -> float:
+    """Haversine distance, computed here so the tests do not reuse the module's."""
+    phi1, phi2 = math.radians(a[0]), math.radians(b[0])
+    half_chord = (
+        math.sin((phi2 - phi1) / 2) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(math.radians(b[1] - a[1]) / 2) ** 2
+    )
+    return 2 * 6371000.0 * math.asin(math.sqrt(half_chord))
+
+
+def from_center(points: list[LatLng]) -> list[float]:
+    return [distance_m((CENTER.lat, CENTER.lng), point) for point in points]
+
+
+class TestArcSegment:
+    def test_quarter_clockwise(self) -> None:
+        segment = ArcSegment(center=CENTER, radius=2.0, start_angle=0, end_angle=90)
+        points = interpolate_arc_segment(segment)
+        # one point every 5 degrees, both ends included
+        assert len(points) == 19
+        assert from_center(points) == pytest.approx([2 * NM] * 19, abs=0.01)
+        north, east = points[0], points[-1]
+        assert north[1] == pytest.approx(CENTER.lng)
+        assert north[0] > CENTER.lat
+        assert east[0] == pytest.approx(CENTER.lat, abs=1e-4)
+        assert east[1] > CENTER.lng
+        # clockwise from north goes through north-east
+        assert points[9][0] > CENTER.lat
+        assert points[9][1] > CENTER.lng
+
+    def test_counterclockwise_takes_the_other_way_round(self) -> None:
+        segment = ArcSegment(
+            center=CENTER, radius=2.0, start_angle=0, end_angle=90, direction="CCW"
+        )
+        points = interpolate_arc_segment(segment)
+        assert len(points) == 55  # 270 degrees
+        # counterclockwise from north goes through north-west
+        assert points[9][0] > CENTER.lat
+        assert points[9][1] < CENTER.lng
+
+    def test_the_record_token_for_counterclockwise(self) -> None:
+        ccw = ArcSegment(center=CENTER, radius=1, end_angle=90, direction="CCW")
+        minus = ArcSegment(center=CENTER, radius=1, end_angle=90, direction="-")
+        assert interpolate_arc_segment(minus) == interpolate_arc_segment(ccw)
+
+    def test_zero_sweep_is_a_full_circle(self) -> None:
+        segment = ArcSegment(center=CENTER, radius=1.0, start_angle=45, end_angle=45)
+        points = interpolate_arc_segment(segment)
+        assert len(points) == 73
+        assert points[0] == pytest.approx(points[-1])
+
+    def test_short_arc_still_has_a_point_in_between(self) -> None:
+        segment = ArcSegment(center=CENTER, radius=1.0, start_angle=10, end_angle=12)
+        assert len(interpolate_arc_segment(segment)) == 3
+
+    def test_without_centre(self) -> None:
+        assert interpolate_arc_segment(ArcSegment(radius=1.0, end_angle=90)) == []
+
+
+class TestArc:
+    def arc(self, direction: str = "CW") -> Arc:
+        """Return the arc from 3 NM north of the centre to 3 NM east of it."""
+        quarter = ArcSegment(center=CENTER, radius=3.0, start_angle=0, end_angle=90)
+        north, *_, east = interpolate_arc_segment(quarter)
+        return Arc(
+            center=CENTER,
+            start=Point(lat=north[0], lng=north[1]),
+            end=Point(lat=east[0], lng=east[1]),
+            direction=direction,
+        )
+
+    def test_keeps_the_exact_ends_and_the_radius(self) -> None:
+        arc = self.arc()
+        assert arc.start is not None and arc.end is not None
+        points = interpolate_arc(arc)
+        # the sweep comes from computed bearings, so it may round up one step
+        assert len(points) in (19, 20)
+        assert points[0] == (arc.start.lat, arc.start.lng)
+        assert points[-1] == (arc.end.lat, arc.end.lng)
+        assert from_center(points) == pytest.approx([3 * NM] * len(points), abs=0.01)
+
+    def test_counterclockwise(self) -> None:
+        points = interpolate_arc(self.arc("CCW"))
+        assert len(points) in (55, 56)  # 270 degrees
+        assert points[9][1] < CENTER.lng
+
+    def test_radius_is_blended_when_the_ends_disagree(self) -> None:
+        arc = self.arc()
+        assert arc.end is not None
+        # move the end 10 % further out along its bearing
+        arc.end = Point(
+            lat=arc.end.lat, lng=CENTER.lng + (arc.end.lng - CENTER.lng) * 1.1
+        )
+        distances = from_center(interpolate_arc(arc))
+        assert distances == sorted(distances)
+        assert distances[0] == pytest.approx(3 * NM, abs=0.01)
+        assert distances[-1] == pytest.approx(3.3 * NM, rel=1e-3)
+
+    def test_longitude_stays_in_range_across_the_antimeridian(self) -> None:
+        segment = ArcSegment(
+            center=Point(lat=0.0, lng=179.99), radius=5.0, start_angle=0, end_angle=180
+        )
+        points = interpolate_arc_segment(segment)
+        assert all(-180.0 <= lng < 180.0 for _, lng in points)
+        assert min(lng for _, lng in points) < -179.0
+
+    def test_incomplete_arc_has_no_points(self) -> None:
+        assert interpolate_arc(Arc(center=CENTER, start=Point(46.1, 8.0))) == []
+        assert interpolate_arc(Arc()) == []
+
+
+class TestPolygon:
+    def test_segment_to_points(self) -> None:
+        assert segment_to_points(Point(lat=46.5, lng=8.5)) == [(46.5, 8.5)]
+        assert segment_to_points("not a segment") == []
+
+    def test_points_in_order_and_not_closed(self) -> None:
+        geom = PolygonGeometry(
+            segments=[Point(46.0, 8.0), Point(46.1, 8.0), Point(46.1, 8.1)]
+        )
+        assert polygon_to_points(geom) == [(46.0, 8.0), (46.1, 8.0), (46.1, 8.1)]
+        assert polygon_to_points(PolygonGeometry()) == []
+
+    def test_a_point_repeating_the_one_before_is_dropped(self) -> None:
+        arc = TestArc().arc()
+        assert arc.start is not None and arc.end is not None
+        # the DP record before a DB record usually repeats the start of the arc
+        geom = PolygonGeometry(
+            segments=[Point(46.0, 8.0), arc.start, arc, arc.end, Point(46.0, 8.0)]
+        )
+        points = polygon_to_points(geom)
+        assert len(points) == 1 + len(interpolate_arc(arc)) + 1
+        assert all(a != b for a, b in zip(points, points[1:], strict=False))
+        # only neighbours are compared: the closing point stays
+        assert points[0] == points[-1]
+
+
+class TestCircle:
+    def test_ring_of_points_starting_north(self) -> None:
+        geom = CircleGeometry(centerpoint={"lat": 46.0, "lng": 8.0}, radius=3.0)
+        points = circle_to_points(geom)
+        assert len(points) == CIRCLE_POINTS == 36
+        assert points[0] == pytest.approx((46.0 + 3 * NM / 111320, 8.0))
+        # the flat projection is within half a percent of the radius
+        assert from_center(points) == pytest.approx([3 * NM] * 36, rel=5e-3)
+        east = points[9]
+        assert east[0] == pytest.approx(46.0)
+        assert east[1] > 8.0
+
+    def test_centre_forms(self) -> None:
+        as_dict = CircleGeometry(centerpoint={"lat": 46.0, "lng": 8.0}, radius=1.0)
+        as_list = CircleGeometry(centerpoint=[46.0, 8.0], radius=1.0)
+        as_tuple = CircleGeometry(centerpoint=(46.0, 8.0), radius=1.0)
+        assert circle_to_points(as_list) == circle_to_points(as_dict)
+        assert circle_to_points(as_tuple) == circle_to_points(as_dict)
+
+    @pytest.mark.parametrize(
+        "geom",
+        [
+            CircleGeometry(radius=1.0),
+            CircleGeometry(centerpoint={"lat": 46.0, "lng": 8.0}),
+            CircleGeometry(centerpoint={"lat": 46.0, "lng": 8.0}, radius=-1.0),
+            CircleGeometry(centerpoint={"lat": 46.0}, radius=1.0),  # type: ignore[arg-type]
+            CircleGeometry(centerpoint=[46.0], radius=1.0),
+            CircleGeometry(centerpoint=["46", "8"], radius=1.0),  # type: ignore[list-item]
+        ],
+    )
+    def test_circle_that_cannot_be_drawn_has_no_points(
+        self, geom: CircleGeometry
+    ) -> None:
+        assert circle_to_points(geom) == []

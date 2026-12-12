@@ -1,9 +1,12 @@
+aabbggrr
+aarrggbb
 ACCSEC
 Activ
 addopts
 Adiz
 amsl
 Andagne
+antimeridian
 armv
 ASRA
 AUID
@@ -12,6 +15,7 @@ Bazile
 BEALE
 bugbear
 buochs
+caplog
 capsys
 cdylib
 centerpoint
@@ -60,6 +64,8 @@ oneline
 openair
 ouavant
 Palz
+placemark
+placemarks
 Podfile
 pubspec
 pyfunction
@@ -69,8 +75,11 @@ pythonize
 pyupgrade
 readouterr
 rlib
+rrggbb
+RTBA
 sccache
 simonsteiner
+simplekml
 skytraxx
 SOMESPACE
 switzerland
@@ -84,3 +93,5 @@ unparsable
 unparseable
 VFRR
 VFRSEC
+xcontest
+xctsk
