@@ -99,14 +99,22 @@ points on both sides, and its ring spanned the whole map. Repro:
 that meet the antimeridian at 180 and -180. In GeoJSON the parts form a
 `MultiPolygon` (a `MultiLineString` for a line obstacle), as RFC 7946 section
 3.1.9 asks; each ring is closed, counterclockwise and at least four positions
-long. A shape that does not cross keeps its single `Polygon` or `LineString`
-and its coordinates: the output for every file in `example_data/` (none
-crosses) is byte-for-byte what it was. Two cases are left as they were: a ring
-around a pole, which has no inside on either side to cut it into, and a
+long. A point on the antimeridian counts as west, so a shape that touches it
+from the east is cut into parts that meet there. A shape that does not cross
+keeps its single `Polygon` or `LineString`, and every point whose longitude
+needed no move keeps its value: the output for every file in `example_data/`
+(none crosses) is byte-for-byte what it was. A point that is moved is given on
+the side of its neighbours (179, -180, 179 comes out as 179, 180, 179), since
+as given it wraps the map too. Two cases are left as they were: a ring around a
+pole, which has no inside on either side to cut it into, and a
 self-intersecting ring whose crossings cannot be paired.
 
 KML is cut the same way, into one `MultiGeometry` of a solid per part, with no
-wall along the cut. Keeping one solid with continuous longitudes past 180
+wall along the cut. The splitter says which edges of a part are cut edges, so
+an edge of the airspace that really lies on 180 keeps its wall. A part is a
+top face, a bottom face unless the airspace starts at the ground, and a wall
+per edge that is not cut, from the lower bound (0 m for the ground) up; one
+polygon extruded to the ground would extrude its cut edge as well. Keeping one solid with continuous longitudes past 180
 (`180.002`) was the alternative, but the KML reference limits longitudes to
 -180 to 180 (`angle180`), and nothing Google publishes says how Google Earth
 fills a polygon whose edge crosses 180 degrees; a KML support forum answer says
@@ -146,8 +154,9 @@ Five things differ, on purpose:
 - **Coordinates are plain decimals of at most 7 places** (about 1 cm). Python's
   `repr` wrote a number below 1e-4 with an exponent, which KML does not allow.
   It also takes France down to 12.0 MB.
-- **An airspace across the antimeridian is cut** into one solid per side, with
-  no wall along the cut; see "Shapes are cut at the antimeridian" above.
+- **An airspace across the antimeridian is cut** into one solid per part, with
+  no wall along the cut, even when it starts at the ground; see "Shapes are
+  cut at the antimeridian" above.
 
 ## Colours and units
 

@@ -177,19 +177,33 @@ class TestAntimeridian:
 
     RECTANGLE = [(-10.0, 179.0), (-10.0, -179.0), (-11.0, -179.0), (-11.0, 179.0)]
 
-    def test_airspace_from_the_ground_is_one_solid_per_side(self) -> None:
+    @staticmethod
+    def walls(polygons: list[ET.Element]) -> list[list[tuple[float, ...]]]:
+        """Return the walls: polygons at two altitudes."""
+        all_positions = [positions(p) for p in polygons]
+        return [p for p in all_positions if len({q[2] for q in p}) == 2]
+
+    def test_airspace_from_the_ground_has_no_wall_along_the_cut(self) -> None:
+        # one polygon extruded to the ground would extrude its edge on the cut
+        # too, so each part is a top face and walls
         upper = Altitude(AltitudeType.FEET_AMSL, 5000)
         mark = placemark(airspace(GND, upper, geom=polygon(self.RECTANGLE)))
         [multi] = mark.findall("k:MultiGeometry", NS)
-        west, east = multi.findall("k:Polygon", NS)
-        assert {p.findtext("k:extrude", namespaces=NS) for p in multi} == {"1"}
+        polygons = multi.findall("k:Polygon", NS)
+        assert {p.findtext("k:extrude", namespaces=NS) for p in polygons} == {"0"}
+        tops = [positions(p) for p in polygons if len(positions(p)) == 5]
+        tops = [top for top in tops if {q[2] for q in top} == {1524.0}]
         # KML keeps the direction of the file, here clockwise
-        assert [p[:2] for p in positions(west)] == [
-            (180.0, -11.0), (179.0, -11.0), (179.0, -10.0), (180.0, -10.0), (180.0, -11.0)
+        assert [[q[:2] for q in top] for top in tops] == [
+            [(180.0, -11.0), (179.0, -11.0), (179.0, -10.0), (180.0, -10.0), (180.0, -11.0)],
+            [(-180.0, -10.0), (-179.0, -10.0), (-179.0, -11.0), (-180.0, -11.0), (-180.0, -10.0)],
         ]  # fmt: skip
-        assert [p[:2] for p in positions(east)] == [
-            (-180.0, -10.0), (-179.0, -10.0), (-179.0, -11.0), (-180.0, -11.0), (-180.0, -10.0)
-        ]  # fmt: skip
+        # no bottom face; three walls on each side, from 0 m up
+        walls = self.walls(polygons)
+        assert len(polygons) == 2 + len(walls) == 8
+        for wall in walls:
+            assert {q[2] for q in wall} == {0.0, 1524.0}
+            assert {abs(q[0]) for q in wall} != {180.0}
 
     def test_airspace_above_the_ground_has_no_wall_along_the_cut(self) -> None:
         lower = Altitude(AltitudeType.FEET_AMSL, 5000)
@@ -200,12 +214,28 @@ class TestAntimeridian:
         # top, bottom and three walls on each side; the fourth edge of each
         # part runs along the cut
         assert len(polygons) == 2 * (2 + 3)
-        walls = [
-            positions(p) for p in polygons if len({q[2] for q in positions(p)}) == 2
-        ]
+        walls = self.walls(polygons)
         assert len(walls) == 6
         for wall in walls:
             assert {abs(lng) for lng, _, _ in wall} != {180.0}
+
+    def test_boundary_on_180_keeps_its_wall(self) -> None:
+        # the notch's west edge runs along 180 from 7 to 3 degrees north: a
+        # boundary of the airspace with nothing on the other side, not a cut
+        notch = [
+            (0.0, 175.0), (10.0, 175.0), (10.0, -175.0), (7.0, -175.0),
+            (7.0, 180.0), (3.0, 180.0), (3.0, -175.0), (0.0, -175.0),
+        ]  # fmt: skip
+        lower = Altitude(AltitudeType.FEET_AMSL, 5000)
+        upper = Altitude(AltitudeType.FLIGHT_LEVEL, 95)
+        mark = placemark(airspace(lower, upper, geom=polygon(notch)))
+        walls = self.walls(mark.findall("k:MultiGeometry/k:Polygon", NS))
+        on_180 = [
+            sorted({q[1] for q in wall})
+            for wall in walls
+            if {abs(q[0]) for q in wall} == {180.0}
+        ]
+        assert on_180 == [[3.0, 7.0]]
 
     def test_line_obstacle_is_two_lines(self) -> None:
         geom = polygon([(-10.0, 179.0), (-12.0, -179.0)])
@@ -222,10 +252,10 @@ class TestAntimeridian:
         )
         mark = document(openair.parse_string(text)).find("k:Placemark", NS)
         assert mark is not None
-        parts = mark.findall("k:MultiGeometry/k:Polygon", NS)
-        assert len(parts) == 2
-        for part in parts:
-            longitudes = [lng for lng, _, _ in positions(part)]
+        polygons = mark.findall("k:MultiGeometry/k:Polygon", NS)
+        assert len(self.walls(polygons)) == len(polygons) - 2  # two top faces
+        for face in polygons:
+            longitudes = [lng for lng, _, _ in positions(face)]
             assert max(longitudes) - min(longitudes) < 0.1
 
 
