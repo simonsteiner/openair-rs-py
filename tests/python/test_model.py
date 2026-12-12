@@ -4,6 +4,8 @@ Ported from the test suites of xctsk-viewer and airspace-viewer, which carried
 their own copies of this code.
 """
 
+import ast
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -322,3 +324,18 @@ def test_units() -> None:
     assert feet_to_meters(1) == pytest.approx(0.3048)
     assert feet_to_meters(1000) == pytest.approx(304.8)
     assert nautical_miles_to_meters(1) == pytest.approx(1852)
+
+
+@pytest.mark.parametrize(
+    "module", ["model", "geometry", "geojson", "kml", "colors", "units"]
+)
+def test_export_module_imports_only_the_standard_library(module: str) -> None:
+    # the export adds no dependency: no simplekml, no shapely
+    source = Path(openair.__file__).parent / f"{module}.py"
+    imported: set[str] = set()
+    for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            imported.add(node.module.split(".")[0])
+    assert imported <= sys.stdlib_module_names | {"openair"}

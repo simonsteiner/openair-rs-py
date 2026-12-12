@@ -6,7 +6,6 @@ solids without it.
 
 import logging
 import re
-import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
@@ -277,9 +276,6 @@ class TestDocument:
             "Skipping airspace 'No geometry': no geometry to draw",
             "Skipping airspace None: not convertible",
         ]
-
-    def test_simplekml_is_not_needed(self) -> None:
-        assert "simplekml" not in sys.modules
 
     @pytest.mark.parametrize("name", ["Switzerland.txt", "Germany.txt", "pao2025.txt"])
     def test_example_is_well_formed(self, name: str) -> None:
