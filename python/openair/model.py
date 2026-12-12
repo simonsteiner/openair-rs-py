@@ -26,6 +26,9 @@ from openair.units import feet_to_meters
 
 # The names openair-rs-py 0.1.x returned as ``class``. Colours, legends and
 # statistics are keyed by them, so a raw ``AC`` token is shown under its name.
+# This is the 0.1.x table, not the glossary's legacy classes: it also names
+# tokens such as ``FIR`` and ``NOTAM``, and ``display_class`` maps the ``AY``
+# type of an ``AC UNC`` airspace through it too.
 # Tokens that are not listed ("A"-"G", "CTR", unknown ones) are shown as they are.
 LEGACY_CLASS_NAMES: dict[str, str] = {
     "OTHER": "Other",
@@ -284,8 +287,8 @@ def _geometry(raw: Any) -> AirspaceGeometry:
 def convert_raw_airspace(raw: Mapping[str, Any]) -> Airspace:
     """Build an `Airspace` from an airspace dict.
 
-    Missing keys get defaults (ground, unlimited, an empty polygon) instead of
-    raising, so dicts adapted from other sources convert too.
+    Missing keys get defaults (ground for either bound, an empty polygon)
+    instead of raising, so dicts adapted from other sources convert too.
 
     Args:
         raw: An airspace dict as returned by `openair.parse_file`.

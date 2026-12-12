@@ -154,11 +154,15 @@ Both copies agreed on these, so they moved unchanged. Each is a candidate for
 a later change of its own, not part of this move.
 
 - Feet become whole metres by truncation: 1000 ft is `"304 m AGL"`
-- A circle is 36 points on a flat projection around its centre, within 0.5 %
-  of the radius; arcs are interpolated on a sphere, one point every 5 degrees
+- A circle is 36 points on a flat projection around its centre: within 0.3 %
+  of the radius for 10 NM up to 70 degrees north or south, but 0.9 % for 50 NM
+  at 70 degrees; arcs are interpolated on a sphere, one point every 5 degrees
 - `CircleGeometry.centerpoint` is the parser's `{"lat", "lng"}` dict (a
   `[lat, lng]` pair also works), while an arc's centre is a `Point`
 - An airspace dict without an upper bound converts to ground, not unlimited
+- Longitudes are folded into -180 to 180 degrees, so a shape that crosses the
+  antimeridian is not split and spans the whole map. No file in `example_data/`
+  crosses it
 - KML walls take the altitude mode of the upper bound, so an airspace from a
   height above ground up to a height above sea level has walls that start too
   low

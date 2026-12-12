@@ -80,7 +80,8 @@ with open("airspace.kml", "w", encoding="utf-8") as f:
 
 Each GeoJSON feature carries `name`, `class`, `lowerBound`, `upperBound` (text
 such as `"1524 m AMSL"`), `lowerMeters`, `lowerRef`, `upperMeters`, `upperRef`,
-`description` and `color`.
+`description` and `color`; a line obstacle (a polygon of two points) is a
+`LineString` with `geometryType: "line"`.
 
 `class` in the output is the display class: a legacy class is shown under the
 name 0.1.x used (`R` as `Restricted`, `Q` as `Danger`), and an `AC UNC`

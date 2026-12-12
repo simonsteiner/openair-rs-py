@@ -118,7 +118,9 @@ class TestArc:
         assert distances[0] == pytest.approx(3 * NM, abs=0.01)
         assert distances[-1] == pytest.approx(3.3 * NM, rel=1e-3)
 
-    def test_longitude_stays_in_range_across_the_antimeridian(self) -> None:
+    def test_longitude_is_folded_into_range_at_the_antimeridian(self) -> None:
+        # the ring is not split, so it spans the map: see "Carried over as it
+        # was" in docs/geojson-kml-export.md
         segment = ArcSegment(
             center=Point(lat=0.0, lng=179.99), radius=5.0, start_angle=0, end_angle=180
         )

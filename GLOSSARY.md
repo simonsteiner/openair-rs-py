@@ -48,7 +48,7 @@ Moving a legacy class into the type and setting the class to `UNC`.
 _Avoid_: conversion, mapping
 
 **Display class**:
-The name an airspace is shown under on a map, derived from its class and type: `Restricted` for the legacy class `R`, the type for an unclassified airspace, otherwise the class itself. Colours are keyed by it.
+The name an airspace is shown under on a map, derived from its class and type: `Restricted` for the legacy class `R`; for an unclassified airspace, its type, mapped the same way (`UNC` with type `R` is `Restricted`, with `OFR` it is `GliderProhibited`); otherwise the class itself. Colours are keyed by it.
 _Avoid_: class name, display name
 
 ### Vertical extent
