@@ -83,3 +83,51 @@ class TestDrift:
         problems = interpreters.drift(changed)
         assert len(problems) == 3
         assert "requires-python" in problems[0]
+
+
+class TestCheckWheels:
+    """maturin only warns about a missing -i interpreter; this check fails."""
+
+    WHEELS = [
+        "openair_rs_py-0.2.1-cp310-cp310-musllinux_1_2_x86_64.whl",
+        "openair_rs_py-0.2.1-cp314-cp314-musllinux_1_2_x86_64.whl",
+        "openair_rs_py-0.2.1-cp314-cp314t-musllinux_1_2_x86_64.whl",
+        "openair_rs_py-0.2.1-pp311-pypy311_pp73-musllinux_1_2_x86_64.whl",
+    ]
+    EXPECTED = ["3.10", "3.14", "3.14t", "pypy3.11"]
+
+    @staticmethod
+    def dist(tmp_path: Path, names: list[str]) -> Path:
+        for name in names:
+            (tmp_path / name).touch()
+        return tmp_path
+
+    def test_wheel_interpreter(self) -> None:
+        names = [interpreters.wheel_interpreter(name) for name in self.WHEELS]
+        assert names == self.EXPECTED
+        windows = "openair_rs_py-0.2.1-cp313-cp313-win32.whl"
+        assert interpreters.wheel_interpreter(windows) == "3.13"
+
+    def test_one_wheel_each_passes(self, tmp_path: Path) -> None:
+        dist = self.dist(tmp_path, [*self.WHEELS, "openair_rs_py-0.2.1.tar.gz"])
+        assert interpreters.check_wheels(dist, self.EXPECTED) == []
+
+    def test_missing_wheel_fails(self, tmp_path: Path) -> None:
+        dist = self.dist(tmp_path, self.WHEELS[:-1])
+        problems = interpreters.check_wheels(dist, self.EXPECTED)
+        assert "missing: pypy3.11" in problems
+
+    def test_wheel_not_asked_for_fails(self, tmp_path: Path) -> None:
+        dist = self.dist(tmp_path, self.WHEELS)
+        problems = interpreters.check_wheels(dist, self.EXPECTED[:2])
+        assert "unexpected or repeated: 3.14t pypy3.11" in problems
+
+    def test_command_exits_non_zero(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        dist = self.dist(tmp_path, self.WHEELS[:1])
+        with pytest.raises(SystemExit) as exit_info:
+            interpreters.main(["check-wheels", str(dist), "3.10", "3.11"])
+        assert exit_info.value.code == 1
+        assert "::error::missing: 3.11" in capsys.readouterr().out
+        interpreters.main(["check-wheels", str(dist), "3.10"])

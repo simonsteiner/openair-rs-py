@@ -76,6 +76,16 @@ jobs:
           args: --release --out dist ${{ needs.ci.outputs.cpython-args }}
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
           manylinux: auto
+      # maturin only warns when an -i interpreter is missing and builds the
+      # rest, so a version setup-python no longer installs would ship fewer
+      # wheels without a failure.
+      - name: Check one wheel per interpreter
+        shell: bash
+        env:
+          INTERPRETERS: ${{ needs.ci.outputs.cpython }}
+        run: |
+          read -ra interpreters <<< "$INTERPRETERS"
+          python scripts/interpreters.py check-wheels dist "${interpreters[@]}"
       - name: Upload wheels
         uses: actions/upload-artifact@v7
         with:
@@ -114,6 +124,16 @@ jobs:
           args: --release --out dist ${{ needs.ci.outputs.musllinux-args }}
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
           manylinux: musllinux_1_2
+      # maturin only warns when an -i interpreter is missing and builds the
+      # rest, so a version setup-python no longer installs would ship fewer
+      # wheels without a failure.
+      - name: Check one wheel per interpreter
+        shell: bash
+        env:
+          INTERPRETERS: ${{ needs.ci.outputs.musllinux }}
+        run: |
+          read -ra interpreters <<< "$INTERPRETERS"
+          python scripts/interpreters.py check-wheels dist "${interpreters[@]}"
       - name: Upload wheels
         uses: actions/upload-artifact@v7
         with:
@@ -145,6 +165,16 @@ jobs:
           target: ${{ matrix.platform.target }}
           args: --release --out dist ${{ needs.ci.outputs.cpython-args }}
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+      # maturin only warns when an -i interpreter is missing and builds the
+      # rest, so a version setup-python no longer installs would ship fewer
+      # wheels without a failure.
+      - name: Check one wheel per interpreter
+        shell: bash
+        env:
+          INTERPRETERS: ${{ needs.ci.outputs.cpython }}
+        run: |
+          read -ra interpreters <<< "$INTERPRETERS"
+          python scripts/interpreters.py check-wheels dist "${interpreters[@]}"
       - name: Upload wheels
         uses: actions/upload-artifact@v7
         with:
@@ -175,6 +205,16 @@ jobs:
           target: ${{ matrix.platform.target }}
           args: --release --out dist ${{ needs.ci.outputs.cpython-args }}
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+      # maturin only warns when an -i interpreter is missing and builds the
+      # rest, so a version setup-python no longer installs would ship fewer
+      # wheels without a failure.
+      - name: Check one wheel per interpreter
+        shell: bash
+        env:
+          INTERPRETERS: ${{ needs.ci.outputs.cpython }}
+        run: |
+          read -ra interpreters <<< "$INTERPRETERS"
+          python scripts/interpreters.py check-wheels dist "${interpreters[@]}"
       - name: Upload wheels
         uses: actions/upload-artifact@v7
         with:

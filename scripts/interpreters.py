@@ -3,6 +3,7 @@
 Usage:
     python scripts/interpreters.py github-output   # check, then write the lists
     python scripts/interpreters.py check           # only check the copies agree
+    python scripts/interpreters.py check-wheels dist 3.10 3.14t pypy3.11
 
 The one place to add or drop a Python version is ``pyproject.toml``:
 
@@ -16,6 +17,11 @@ stdout): ``ci.yml`` exposes it as the outputs of its ``interpreters`` job and
 ``publish.yml`` reads them from there. Before that it runs ``check``, which
 fails when a copy that cannot be derived disagrees with the classifiers:
 ``requires-python``, ruff's ``target-version`` and ``docs/setup.md``.
+
+``check-wheels`` fails unless a directory holds exactly one wheel for each
+interpreter named, and no other: maturin only warns when an ``-i`` interpreter
+is missing and builds the rest. It runs on every build runner, so it needs
+nothing newer than the oldest supported Python.
 """
 
 import json
@@ -37,7 +43,7 @@ def _version_key(version: str) -> tuple[int, ...]:
 
 
 def _pyproject() -> dict[str, Any]:
-    import tomllib  # Python 3.11+, newer than the oldest supported
+    import tomllib  # Python 3.11+; check-wheels must run without it
 
     with open(ROOT / "pyproject.toml", "rb") as f:
         return tomllib.load(f)
@@ -103,6 +109,37 @@ def outputs(pyproject: dict[str, Any]) -> dict[str, str]:
     }
 
 
+def wheel_interpreter(filename: str) -> str:
+    """Return the setup-python style name of the interpreter a wheel is for.
+
+    ``cp310-cp310`` is ``3.10``, ``cp314-cp314t`` is ``3.14t`` and
+    ``pp311-pypy311_pp73`` is ``pypy3.11``.
+    """
+    python_tag, abi_tag = filename.removesuffix(".whl").split("-")[-3:-1]
+    digits = python_tag[2:]
+    version = f"{digits[0]}.{digits[1:]}"
+    if python_tag.startswith("pp"):
+        return f"pypy{version}"
+    if python_tag.startswith("cp"):
+        return version + ("t" if abi_tag.endswith("t") else "")
+    return filename
+
+
+def check_wheels(directory: pathlib.Path, expected: list[str]) -> list[str]:
+    """Return how the wheels in a directory differ from one per interpreter."""
+    found = sorted(wheel_interpreter(p.name) for p in directory.glob("*.whl"))
+    if found == sorted(expected):
+        return []
+    missing = sorted(set(expected) - set(found))
+    extra = [i for i in sorted(set(found)) if found.count(i) > expected.count(i)]
+    return [
+        f"expected one wheel each for {' '.join(expected)}",
+        f"found {len(found)}: {' '.join(found) or 'none'}",
+        *([f"missing: {' '.join(missing)}"] if missing else []),
+        *([f"unexpected or repeated: {' '.join(extra)}"] if extra else []),
+    ]
+
+
 def _fail(problems: list[str]) -> None:
     for problem in problems:
         print(f"::error::{problem}")
@@ -112,7 +149,12 @@ def _fail(problems: list[str]) -> None:
 def main(argv: list[str]) -> None:
     """Run one command."""
     command, args = (argv[0], argv[1:]) if argv else ("", [])
-    if command in ("check", "github-output") and not args:
+    if command == "check-wheels" and len(args) >= 2:
+        directory = pathlib.Path(args[0])
+        if problems := check_wheels(directory, args[1:]):
+            _fail(problems)
+        print(f"{directory}: one wheel each for {' '.join(args[1:])}")
+    elif command in ("check", "github-output") and not args:
         pyproject = _pyproject()
         if problems := drift(pyproject):
             _fail(problems)
