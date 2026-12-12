@@ -140,8 +140,9 @@ class TestParse:
             openair.parse_string(data, normalize_legacy_classes=True)
 
     def test_parse_error(self) -> None:
+        data = CTR.replace("AL GND\n", "")
         with pytest.raises(ValueError, match="Missing lower bound"):
-            openair.parse_string(CTR.replace("AL GND\n", ""))
+            openair.parse_string(data)
 
     @pytest.mark.parametrize("fixture", FIXTURES)
     def test_fixtures(self, fixture: str) -> None:

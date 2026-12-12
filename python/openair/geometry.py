@@ -6,12 +6,25 @@ draw every geometry as a ring of points. Arcs (``DB``) and arc segments
 circle (``DC``) becomes `CIRCLE_POINTS` points.
 
 Points are ``(lat, lng)`` tuples in decimal degrees.
+
+A shape that crosses the antimeridian (180 degrees of longitude) has points on
+both sides of it, and drawn on a flat map its ring spans the whole world.
+`split_ring_at_antimeridian` and `split_line_at_antimeridian`, from
+`openair.antimeridian`, cut it into parts that each stay on one side.
 """
 
 import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from openair.antimeridian import (
+    ANTIMERIDIAN,
+    LatLng,
+    RingPart,
+    split_line_at_antimeridian,
+    split_ring_at_antimeridian,
+    split_ring_parts_at_antimeridian,
+)
 from openair.model import Arc, ArcSegment, CircleGeometry, Point, PolygonGeometry
 from openair.units import nautical_miles_to_meters
 
@@ -25,8 +38,6 @@ CIRCLE_POINTS = 36
 
 # Metres per degree of latitude used for circles.
 _METERS_PER_DEGREE = 111320.0
-
-LatLng = tuple[float, float]
 
 # Counterclockwise as the model has it ("CCW") and as the ``V D=-`` record does.
 _CCW_TOKENS = {"CCW", "-"}
@@ -78,7 +89,8 @@ def _destination(
         math.sin(theta) * math.sin(delta) * math.cos(phi1),
         math.cos(delta) - math.sin(phi1) * math.sin(phi2),
     )
-    # Keep the longitude in [-180, 180) for arcs that cross the antimeridian.
+    # Fold the longitude into [-180, 180); a shape that crosses the antimeridian
+    # is cut there by split_ring_at_antimeridian.
     return math.degrees(phi2), (math.degrees(lambda2) + 540.0) % 360.0 - 180.0
 
 
@@ -221,12 +233,17 @@ def circle_to_points(geom: CircleGeometry) -> list[LatLng]:
 
 
 __all__ = [
+    "ANTIMERIDIAN",
     "ARC_STEP_DEGREES",
     "CIRCLE_POINTS",
     "LatLng",
+    "RingPart",
     "circle_to_points",
     "interpolate_arc",
     "interpolate_arc_segment",
     "polygon_to_points",
     "segment_to_points",
+    "split_line_at_antimeridian",
+    "split_ring_at_antimeridian",
+    "split_ring_parts_at_antimeridian",
 ]

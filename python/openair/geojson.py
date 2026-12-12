@@ -20,7 +20,9 @@ Each airspace becomes one feature. Its properties are:
 A polygon or circle becomes a closed ``Polygon`` whose ring runs
 counterclockwise, as RFC 7946 asks. A polygon of two distinct points is a line
 obstacle (a cable, a power line) and becomes a ``LineString``. An airspace
-that leaves fewer than two points is skipped and logged on the
+that crosses the antimeridian is cut there, as RFC 7946 also asks, and becomes
+a ``MultiPolygon`` or ``MultiLineString`` with one part on each side. An
+airspace that leaves fewer than two points is skipped and logged on the
 ``openair.geojson`` logger.
 """
 
@@ -29,7 +31,13 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from openair.colors import LINE_OBSTACLE_COLOR, get_airspace_color
-from openair.geometry import circle_to_points, polygon_to_points
+from openair.geometry import (
+    LatLng,
+    circle_to_points,
+    polygon_to_points,
+    split_line_at_antimeridian,
+    split_ring_at_antimeridian,
+)
 from openair.model import (
     UNNAMED,
     Airspace,
@@ -57,25 +65,41 @@ def _ring(coordinates: list[list[float]]) -> list[list[float]]:
     return ring[::-1] if twice_area < 0 else ring
 
 
+def _area(points: list[LatLng]) -> dict[str, Any]:
+    """Return the ``Polygon`` of a ring, or a ``MultiPolygon`` if it is cut."""
+    rings = [_ring(_positions(part)) for part in split_ring_at_antimeridian(points)]
+    if len(rings) == 1:
+        return {"type": "Polygon", "coordinates": rings}
+    return {"type": "MultiPolygon", "coordinates": [[ring] for ring in rings]}
+
+
+def _line(points: list[LatLng]) -> dict[str, Any]:
+    """Return the ``LineString`` of a line, or a ``MultiLineString`` if it is cut."""
+    lines = [_positions(part) for part in split_line_at_antimeridian(points)]
+    if len(lines) == 1:
+        return {"type": "LineString", "coordinates": lines[0]}
+    return {"type": "MultiLineString", "coordinates": lines}
+
+
 def _polygon(
     geom: PolygonGeometry, properties: dict[str, Any]
 ) -> dict[str, Any] | None:
-    coordinates = _positions(polygon_to_points(geom))
-    if len(coordinates) > 2:
-        return {"type": "Polygon", "coordinates": [_ring(coordinates)]}
-    if len(coordinates) == 2:
+    points = polygon_to_points(geom)
+    if len(points) > 2:
+        return _area(points)
+    if len(points) == 2:
         properties["geometryType"] = "line"
         properties["color"] = LINE_OBSTACLE_COLOR
         properties["description"] += " - Line Obstacle"
-        return {"type": "LineString", "coordinates": coordinates}
+        return _line(points)
     return None
 
 
 def _circle(geom: CircleGeometry) -> dict[str, Any] | None:
-    coordinates = _positions(circle_to_points(geom))
-    if not coordinates:
+    points = circle_to_points(geom)
+    if not points:
         return None
-    return {"type": "Polygon", "coordinates": [_ring(coordinates)]}
+    return _area(points)
 
 
 def _feature(airspace: Airspace) -> dict[str, Any] | None:

@@ -23,7 +23,9 @@ Actions → **Release** → *Run workflow* on `main`, choose `patch`, `minor` or
 has a dated changelog section, runs CI again, builds wheels for Linux (glibc
 and musl), Windows and macOS plus the sdist, attests them, uploads them to PyPI
 and creates the GitHub Release with the changelog section as its notes and the
-wheels attached.
+wheels attached. The interpreters come from `pyproject.toml` (see
+"Python versions" in `docs/setup.md`), and each build job fails unless it
+built exactly one wheel for each of them.
 
 ## By hand
 

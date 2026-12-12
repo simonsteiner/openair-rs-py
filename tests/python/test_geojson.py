@@ -131,6 +131,62 @@ class TestGeometry:
         assert len(feature["geometry"]["coordinates"][0]) == 21
 
 
+class TestAntimeridian:
+    """RFC 7946 section 3.1.9: a geometry that crosses 180 degrees is cut there."""
+
+    # an arc around a centre one minute west of the antimeridian
+    ARC = (
+        "AC R\nAN Dateline\nAL GND\nAH FL 95\nV X=17:00:00 S 179:59:00 E\nDA 5,0,180\n"
+    )
+
+    def test_arc_across_180_becomes_multipolygon(self) -> None:
+        [feature] = features(openair.parse_string(self.ARC))
+        geometry = feature["geometry"]
+        assert geometry["type"] == "MultiPolygon"
+        west, east = geometry["coordinates"]
+        for [ring] in (west, east):
+            assert len(ring) >= 4
+            assert ring[0] == ring[-1]
+            assert _signed_area(ring) > 0
+        assert all(179.9 < lng <= 180.0 for lng, _ in west[0])
+        assert all(-180.0 <= lng < -179.9 for lng, _ in east[0])
+
+    def test_polygon_with_points_on_both_sides(self) -> None:
+        geom = polygon(
+            [(-10.0, 179.0), (-10.0, -179.0), (-11.0, -179.0), (-11.0, 179.0)]
+        )
+        [feature] = features([Airspace(name="P", class_="D", geom=geom)])
+        assert feature["geometry"] == {
+            "type": "MultiPolygon",
+            "coordinates": [
+                [[[180.0, -11.0], [180.0, -10.0], [179.0, -10.0], [179.0, -11.0], [180.0, -11.0]]],
+                [[[-180.0, -10.0], [-180.0, -11.0], [-179.0, -11.0], [-179.0, -10.0], [-180.0, -10.0]]],
+            ],
+        }  # fmt: skip
+
+    def test_circle_across_180_becomes_multipolygon(self) -> None:
+        geom = CircleGeometry(centerpoint={"lat": -17.0, "lng": 179.99}, radius=5.0)
+        [feature] = features([Airspace(name="C", class_="R", geom=geom)])
+        assert feature["geometry"]["type"] == "MultiPolygon"
+        for [ring] in feature["geometry"]["coordinates"]:
+            assert ring[0] == ring[-1]
+            assert all(-180.0 <= lng <= 180.0 for lng, _ in ring)
+
+    def test_line_obstacle_across_180_becomes_multilinestring(self) -> None:
+        cable = Airspace(
+            name="Cable", class_="Q", geom=polygon([(-10.0, 179.0), (-12.0, -179.0)])
+        )
+        [feature] = features([cable])
+        assert feature["geometry"] == {
+            "type": "MultiLineString",
+            "coordinates": [
+                [[179.0, -10.0], [180.0, -11.0]],
+                [[-180.0, -11.0], [-179.0, -12.0]],
+            ],
+        }
+        assert feature["properties"]["geometryType"] == "line"
+
+
 class TestProperties:
     def test_colour_and_bounds(self) -> None:
         airspace = Airspace(

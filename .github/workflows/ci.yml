@@ -1,5 +1,20 @@
 on:
   workflow_call:
+    # The interpreter lists from pyproject.toml and the maturin version from
+    # uv.lock, for publish.yml's build jobs. See scripts/interpreters.py.
+    outputs:
+      maturin:
+        value: ${{ jobs.interpreters.outputs.maturin }}
+      cpython:
+        value: ${{ jobs.interpreters.outputs.cpython }}
+      cpython-args:
+        value: ${{ jobs.interpreters.outputs.cpython-args }}
+      musllinux:
+        value: ${{ jobs.interpreters.outputs.musllinux }}
+      musllinux-args:
+        value: ${{ jobs.interpreters.outputs.musllinux-args }}
+      setup-python:
+        value: ${{ jobs.interpreters.outputs.setup-python }}
   pull_request:
   push:
     branches: [master, main]
@@ -10,11 +25,35 @@ permissions:
   contents: read
 
 jobs:
+  # The one source of the Python versions is pyproject.toml. This job fails
+  # when a copy of them there disagrees, and hands the lists to the jobs below
+  # and to publish.yml.
+  interpreters:
+    name: Interpreters
+    runs-on: ubuntu-latest
+    outputs:
+      maturin: ${{ steps.lists.outputs.maturin }}
+      cpython: ${{ steps.lists.outputs.cpython }}
+      cpython-args: ${{ steps.lists.outputs.cpython-args }}
+      musllinux: ${{ steps.lists.outputs.musllinux }}
+      musllinux-args: ${{ steps.lists.outputs.musllinux-args }}
+      setup-python: ${{ steps.lists.outputs.setup-python }}
+      test-matrix: ${{ steps.lists.outputs.test-matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: List the interpreters and check their copies agree
+        id: lists
+        run: python3 scripts/interpreters.py github-output
+
   build_and_test:
     name: Build and test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Run check
         run: cargo check --all-features
       - name: Run tests (default features)
@@ -28,7 +67,9 @@ jobs:
     name: Run clippy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: rustup component add clippy
       - run: cargo clippy --all-targets --all-features -- -D warnings
 
@@ -36,44 +77,64 @@ jobs:
     name: Check code formatting
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          toolchain: nightly-2025-10-18
-          components: rustfmt
+          persist-credentials: false
+      # rustup is on the runner image; no third-party action needed
+      - run: rustup toolchain install nightly-2025-10-18 --profile minimal --component rustfmt
       - run: cargo +nightly-2025-10-18 fmt -- --check
 
   python:
     name: Python wheel (${{ matrix.os }}, ${{ matrix.python-version }})
+    needs: interpreters
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.10", "3.14"]
+      # The oldest and newest CPython on each OS, and on Linux the interpreters
+      # only musllinux wheels are built for; see scripts/interpreters.py
+      matrix: ${{ fromJSON(needs.interpreters.outputs.test-matrix) }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+      # The one source build: the extension under test, from this checkout.
       - name: Build wheel
-        uses: PyO3/maturin-action@v1
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
+          maturin-version: ${{ needs.interpreters.outputs.maturin }}
           args: --release --out dist -i python
+      # One hashed install, wheels only: the test tools pinned in uv.lock, and
+      # the wheel just built, pinned to its own hash.
       - name: Install wheel and run tests
         shell: bash
         run: |
-          python -m pip install --no-index --find-links dist openair-rs-py
-          python -m pip install pytest
+          requirements="$RUNNER_TEMP/test-requirements.txt"
+          uv export --locked --only-group test --no-emit-project --format requirements-txt -o "$requirements"
+          wheels=(dist/*.whl)
+          if [ "${#wheels[@]}" -ne 1 ]; then
+            echo "::error::expected one wheel in dist/, found ${wheels[*]}"
+            exit 1
+          fi
+          hash="$(sha256sum "${wheels[0]}" | cut -d' ' -f1)"
+          echo "./${wheels[0]} --hash=sha256:$hash" >> "$requirements"
+          python -m pip install --only-binary :all: --require-hashes -r "$requirements"
           python -m pytest
 
   python-lint:
     name: Python lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.2.0
-      - run: uv sync --locked
-      - run: uv run ruff check
-      - run: uv run ruff format --check
-      - run: uv run mypy --explicit-package-bases python tests/python
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+      # The tools only, from uv.lock and as wheels: the checks read the
+      # extension's type stub, so the extension itself is not built here.
+      - run: uv sync --locked --no-build --no-install-project
+      - run: uv run --locked --no-build --no-sync ruff check
+      - run: uv run --locked --no-build --no-sync ruff format --check
+      - run: uv run --locked --no-build --no-sync mypy --explicit-package-bases python tests/python

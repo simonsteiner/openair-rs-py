@@ -83,7 +83,35 @@ to check the whole repo). To skip them for one commit in an emergency, use
 `.github/workflows/ci.yml` runs on every pull request and push to `main`:
 `cargo check --all-features`, `cargo test` with and without `serde`, clippy with
 `--all-features`, the pinned-nightly rustfmt check, ruff and mypy, and pytest
-against wheels built on Linux, macOS and Windows for Python 3.10 and 3.14.
+against wheels built on Linux, macOS and Windows for the oldest and newest
+supported CPython, and on Linux for the interpreters only the musllinux wheels
+are built for (free-threaded CPython and PyPy).
+
+## Python versions
+
+`pyproject.toml` is the one place that says which Pythons are supported: the
+`Programming Language :: Python :: 3.N` classifiers list the CPython versions,
+and `[tool.openair-rs-py] musllinux-only` the interpreters only the musllinux
+wheels are built for. `scripts/interpreters.py` turns them into the lists the
+workflows use: the CI test matrix, and the maturin `-i` arguments and
+`setup-python` versions of every build job in `publish.yml`.
+
+To support a new Python, add its classifier. To drop the oldest, remove its
+classifier and raise `requires-python`, ruff's `target-version` and the
+prerequisite at the top of this page with it: CI's `Interpreters` job fails
+while those disagree with the classifiers. Print the lists with
+`python3 scripts/interpreters.py github-output`.
+
+## maturin version
+
+CI and the release build with the maturin `uv.lock` pins, the one
+`uv run maturin` uses: `scripts/interpreters.py` reads it from the lock, and
+every maturin-action step passes it as `maturin-version`. Without that, the
+action takes the newest release that matches `[build-system] requires`. To
+move to a new maturin, update the lock (`uv lock --upgrade-package maturin`,
+or merge Dependabot's update); a test fails if the locked version falls
+outside `[build-system] requires`. maturin-action still installs `cffi` and,
+on Linux, `patchelf` with pip, unpinned; the action has no setting for that.
 
 ## Troubleshooting
 

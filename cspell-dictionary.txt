@@ -20,6 +20,7 @@ capsys
 cdylib
 centerpoint
 codegen
+cpython
 Danilo
 dbrgn
 depythonize
@@ -64,6 +65,7 @@ oneline
 openair
 ouavant
 Palz
+patchelf
 placemark
 placemarks
 Podfile
