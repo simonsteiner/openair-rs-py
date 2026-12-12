@@ -34,8 +34,10 @@ from typing import Any
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CLASSIFIER = re.compile(r"Programming Language :: Python :: (3\.\d+)$")
 
-# The CI test matrix: the oldest and newest CPython on each OS.
+# The CI test matrix: the oldest and newest CPython on each OS, plus each
+# musllinux-only interpreter on Linux.
 TEST_OSES = ["ubuntu-latest", "macos-latest", "windows-latest"]
+TEST_EXTRAS_OS = "ubuntu-latest"
 
 
 def _version_key(version: str) -> tuple[int, ...]:
@@ -69,13 +71,14 @@ def maturin_args(interpreters: list[str]) -> str:
     return " ".join(f"-i {name}" for name in names)
 
 
-def ci_matrix(cpython: list[str]) -> dict[str, Any]:
+def ci_matrix(cpython: list[str], extras: list[str]) -> dict[str, Any]:
     """Return the CI test matrix as a ``strategy.matrix`` value."""
     include = [
         {"os": os_name, "python-version": version}
         for os_name in TEST_OSES
         for version in dict.fromkeys([cpython[0], cpython[-1]])
     ]
+    include += [{"os": TEST_EXTRAS_OS, "python-version": v} for v in extras]
     return {"include": include}
 
 
@@ -105,7 +108,7 @@ def outputs(pyproject: dict[str, Any]) -> dict[str, str]:
         "musllinux": " ".join(musllinux),
         "musllinux-args": maturin_args(musllinux),
         "setup-python": "\n".join(cpython),
-        "test-matrix": json.dumps(ci_matrix(cpython)),
+        "test-matrix": json.dumps(ci_matrix(cpython, musllinux_only(pyproject))),
     }
 
 

@@ -67,6 +67,17 @@ class TestOutputs:
         tested = {row["python-version"] for row in matrix["include"]}
         assert {cpython[0], cpython[-1]} <= tested
 
+    def test_ci_tests_every_musllinux_only_interpreter(
+        self, pyproject: dict[str, Any]
+    ) -> None:
+        # each ships as a musllinux wheel and nowhere else
+        extras = interpreters.musllinux_only(pyproject)
+        assert extras
+        matrix = json.loads(interpreters.outputs(pyproject)["test-matrix"])
+        rows = [row for row in matrix["include"] if row["python-version"] in extras]
+        assert sorted(row["python-version"] for row in rows) == sorted(extras)
+        assert {row["os"] for row in rows} == {"ubuntu-latest"}
+
 
 class TestDrift:
     def test_the_copies_agree(self, pyproject: dict[str, Any]) -> None:

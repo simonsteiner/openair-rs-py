@@ -84,7 +84,8 @@ to check the whole repo). To skip them for one commit in an emergency, use
 `cargo check --all-features`, `cargo test` with and without `serde`, clippy with
 `--all-features`, the pinned-nightly rustfmt check, ruff and mypy, and pytest
 against wheels built on Linux, macOS and Windows for the oldest and newest
-supported CPython.
+supported CPython, and on Linux for the interpreters only the musllinux wheels
+are built for (free-threaded CPython and PyPy).
 
 ## Python versions
 

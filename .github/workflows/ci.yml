@@ -83,7 +83,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      # The oldest and newest CPython on each OS; see scripts/interpreters.py
+      # The oldest and newest CPython on each OS, and on Linux the interpreters
+      # only musllinux wheels are built for; see scripts/interpreters.py
       matrix: ${{ fromJSON(needs.interpreters.outputs.test-matrix) }}
     steps:
       - uses: actions/checkout@v7
