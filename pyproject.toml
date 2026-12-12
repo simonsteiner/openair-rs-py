@@ -45,6 +45,12 @@ dev = [
     "ruff>=0.16.3",
 ]
 
+# Interpreters only the musllinux wheels are built for, on top of the CPython
+# versions in the classifiers. scripts/interpreters.py turns both into the
+# lists publish.yml builds wheels for and ci.yml tests on.
+[tool.openair-rs-py]
+musllinux-only = ["3.14t", "pypy3.11"]
+
 [tool.maturin]
 features = ["pyo3/extension-module", "python"]
 python-source = "python"

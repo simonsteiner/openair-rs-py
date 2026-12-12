@@ -1,5 +1,18 @@
 on:
   workflow_call:
+    # The interpreter lists from pyproject.toml, for publish.yml's build jobs.
+    # See scripts/interpreters.py.
+    outputs:
+      cpython:
+        value: ${{ jobs.interpreters.outputs.cpython }}
+      cpython-args:
+        value: ${{ jobs.interpreters.outputs.cpython-args }}
+      musllinux:
+        value: ${{ jobs.interpreters.outputs.musllinux }}
+      musllinux-args:
+        value: ${{ jobs.interpreters.outputs.musllinux-args }}
+      setup-python:
+        value: ${{ jobs.interpreters.outputs.setup-python }}
   pull_request:
   push:
     branches: [master, main]
@@ -10,6 +23,27 @@ permissions:
   contents: read
 
 jobs:
+  # The one source of the Python versions is pyproject.toml. This job fails
+  # when a copy of them there disagrees, and hands the lists to the jobs below
+  # and to publish.yml.
+  interpreters:
+    name: Interpreters
+    runs-on: ubuntu-latest
+    outputs:
+      cpython: ${{ steps.lists.outputs.cpython }}
+      cpython-args: ${{ steps.lists.outputs.cpython-args }}
+      musllinux: ${{ steps.lists.outputs.musllinux }}
+      musllinux-args: ${{ steps.lists.outputs.musllinux-args }}
+      setup-python: ${{ steps.lists.outputs.setup-python }}
+      test-matrix: ${{ steps.lists.outputs.test-matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: List the interpreters and check their copies agree
+        id: lists
+        run: python3 scripts/interpreters.py github-output
+
   build_and_test:
     name: Build and test
     runs-on: ubuntu-latest
@@ -45,12 +79,12 @@ jobs:
 
   python:
     name: Python wheel (${{ matrix.os }}, ${{ matrix.python-version }})
+    needs: interpreters
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.10", "3.14"]
+      # The oldest and newest CPython on each OS; see scripts/interpreters.py
+      matrix: ${{ fromJSON(needs.interpreters.outputs.test-matrix) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
