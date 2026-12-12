@@ -99,8 +99,9 @@ points on both sides, and its ring spanned the whole map. Repro:
 that meet the antimeridian at 180 and -180. In GeoJSON the parts form a
 `MultiPolygon` (a `MultiLineString` for a line obstacle), as RFC 7946 section
 3.1.9 asks; each ring is closed, counterclockwise and at least four positions
-long. A point on the antimeridian counts as west, so a shape that touches it
-from the east is cut into parts that meet there. A shape that does not cross
+long. A point on the antimeridian counts as west, so a shape that crosses it
+and also touches it from the east is cut into parts that meet there; one that
+only touches it is not cut. A shape that does not cross
 keeps its single `Polygon` or `LineString`, and every point whose longitude
 needed no move keeps its value: the output for every file in `example_data/`
 (none crosses) is byte-for-byte what it was. A point that is moved is given on

@@ -473,8 +473,9 @@ def split_ring_at_antimeridian(points: Sequence[LatLng]) -> list[list[LatLng]]:
     Each part runs along the antimeridian where it was cut, at longitude 180
     on the west side and -180 on the east side, and is not closed; parts west
     of the antimeridian come first. A point on the antimeridian counts as
-    west: a ring that touches it from the west is not cut, and one that
-    touches it from the east is cut into parts that meet there.
+    west: a ring that touches it from the west is not cut there, and a ring
+    that crosses it and also touches it from the east is cut into parts that
+    meet there.
 
     A ring that does not cross is the one part. A point whose longitude no
     step moved keeps its value; one moved by a whole turn is given on the
