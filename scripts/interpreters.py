@@ -1,4 +1,4 @@
-"""The Python interpreters the wheels are built for and CI tests on.
+"""The Python interpreters the wheels are built for and CI tests on, and maturin.
 
 Usage:
     python scripts/interpreters.py github-output   # check, then write the lists
@@ -14,7 +14,10 @@ The one place to add or drop a Python version is ``pyproject.toml``:
 
 ``github-output`` writes what the workflows read to ``$GITHUB_OUTPUT`` (or
 stdout): ``ci.yml`` exposes it as the outputs of its ``interpreters`` job and
-``publish.yml`` reads them from there. Before that it runs ``check``, which
+``publish.yml`` reads them from there. Besides the interpreter lists, that is
+the maturin version locked in ``uv.lock``, which every maturin-action step
+pins: left to itself, the action takes the newest maturin that matches
+``[build-system] requires``. Before that it runs ``check``, which
 fails when a copy that cannot be derived disagrees with the classifiers:
 ``requires-python``, ruff's ``target-version`` and ``docs/setup.md``.
 
@@ -44,11 +47,19 @@ def _version_key(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split("."))
 
 
-def _pyproject() -> dict[str, Any]:
+def _toml(name: str) -> dict[str, Any]:
     import tomllib  # Python 3.11+; check-wheels must run without it
 
-    with open(ROOT / "pyproject.toml", "rb") as f:
+    with open(ROOT / name, "rb") as f:
         return tomllib.load(f)
+
+
+def _pyproject() -> dict[str, Any]:
+    return _toml("pyproject.toml")
+
+
+def _uv_lock() -> dict[str, Any]:
+    return _toml("uv.lock")
 
 
 def cpython_versions(pyproject: dict[str, Any]) -> list[str]:
@@ -98,11 +109,20 @@ def drift(pyproject: dict[str, Any]) -> list[str]:
     return problems
 
 
-def outputs(pyproject: dict[str, Any]) -> dict[str, str]:
-    """Return the lists the workflows read, by output name."""
+def maturin_version(lock: dict[str, Any]) -> str:
+    """Return the maturin version ``uv.lock`` pins, as maturin-action takes it."""
+    versions = [p["version"] for p in lock["package"] if p["name"] == "maturin"]
+    if len(versions) != 1:
+        sys.exit(f"uv.lock pins maturin {len(versions)} times, not once")
+    return f"v{versions[0]}"
+
+
+def outputs(pyproject: dict[str, Any], lock: dict[str, Any]) -> dict[str, str]:
+    """Return what the workflows read, by output name."""
     cpython = cpython_versions(pyproject)
     musllinux = cpython + musllinux_only(pyproject)
     return {
+        "maturin": maturin_version(lock),
         "cpython": " ".join(cpython),
         "cpython-args": maturin_args(cpython),
         "musllinux": " ".join(musllinux),
@@ -166,7 +186,7 @@ def _checked_pyproject() -> dict[str, Any]:
 def _github_output_command() -> None:
     text = "".join(
         f"{key}<<EOF\n{value}\nEOF\n"
-        for key, value in outputs(_checked_pyproject()).items()
+        for key, value in outputs(_checked_pyproject(), _uv_lock()).items()
     )
     if path := os.environ.get("GITHUB_OUTPUT"):
         with open(path, "a", encoding="utf-8") as f:

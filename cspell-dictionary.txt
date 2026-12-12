@@ -65,6 +65,7 @@ oneline
 openair
 ouavant
 Palz
+patchelf
 placemark
 placemarks
 Podfile

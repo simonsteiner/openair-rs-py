@@ -1,8 +1,10 @@
 on:
   workflow_call:
-    # The interpreter lists from pyproject.toml, for publish.yml's build jobs.
-    # See scripts/interpreters.py.
+    # The interpreter lists from pyproject.toml and the maturin version from
+    # uv.lock, for publish.yml's build jobs. See scripts/interpreters.py.
     outputs:
+      maturin:
+        value: ${{ jobs.interpreters.outputs.maturin }}
       cpython:
         value: ${{ jobs.interpreters.outputs.cpython }}
       cpython-args:
@@ -30,6 +32,7 @@ jobs:
     name: Interpreters
     runs-on: ubuntu-latest
     outputs:
+      maturin: ${{ steps.lists.outputs.maturin }}
       cpython: ${{ steps.lists.outputs.cpython }}
       cpython-args: ${{ steps.lists.outputs.cpython-args }}
       musllinux: ${{ steps.lists.outputs.musllinux }}
@@ -102,6 +105,7 @@ jobs:
       - name: Build wheel
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
+          maturin-version: ${{ needs.interpreters.outputs.maturin }}
           args: --release --out dist -i python
       # One hashed install, wheels only: the test tools pinned in uv.lock, and
       # the wheel just built, pinned to its own hash.

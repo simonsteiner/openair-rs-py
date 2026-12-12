@@ -3,6 +3,8 @@
 import copy
 import importlib.util
 import json
+import operator
+import re
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -31,6 +33,13 @@ def pyproject() -> dict[str, Any]:
     return result
 
 
+@pytest.fixture
+def lock() -> dict[str, Any]:
+    pytest.importorskip("tomllib")
+    result: dict[str, Any] = interpreters._uv_lock()
+    return result
+
+
 class TestOutputs:
     def test_cpython_versions_come_from_the_classifiers(
         self, pyproject: dict[str, Any]
@@ -56,9 +65,9 @@ class TestOutputs:
         assert args == "-i python3.10 -i python3.14t -i pypy3.11"
 
     def test_build_jobs_and_ci_use_the_same_versions(
-        self, pyproject: dict[str, Any]
+        self, pyproject: dict[str, Any], lock: dict[str, Any]
     ) -> None:
-        outputs = interpreters.outputs(pyproject)
+        outputs = interpreters.outputs(pyproject, lock)
         cpython = outputs["cpython"].split()
         assert outputs["setup-python"].splitlines() == cpython
         assert outputs["cpython-args"] == interpreters.maturin_args(cpython)
@@ -68,15 +77,47 @@ class TestOutputs:
         assert {cpython[0], cpython[-1]} <= tested
 
     def test_ci_tests_every_musllinux_only_interpreter(
-        self, pyproject: dict[str, Any]
+        self, pyproject: dict[str, Any], lock: dict[str, Any]
     ) -> None:
         # each ships as a musllinux wheel and nowhere else
         extras = interpreters.musllinux_only(pyproject)
         assert extras
-        matrix = json.loads(interpreters.outputs(pyproject)["test-matrix"])
+        matrix = json.loads(interpreters.outputs(pyproject, lock)["test-matrix"])
         rows = [row for row in matrix["include"] if row["python-version"] in extras]
         assert sorted(row["python-version"] for row in rows) == sorted(extras)
         assert {row["os"] for row in rows} == {"ubuntu-latest"}
+
+
+class TestMaturin:
+    COMPARE = {">=": operator.ge, "<": operator.lt, "==": operator.eq}
+
+    def test_version_is_the_locked_one(self) -> None:
+        lock = {
+            "package": [
+                {"name": "lefthook", "version": "2.1.6"},
+                {"name": "maturin", "version": "1.15.0"},
+            ]
+        }
+        assert interpreters.maturin_version(lock) == "v1.15.0"
+
+    def test_maturin_missing_from_the_lock_fails(self) -> None:
+        lock = {"package": [{"name": "lefthook", "version": "2.1.6"}]}
+        with pytest.raises(SystemExit, match="maturin 0 times"):
+            interpreters.maturin_version(lock)
+
+    def test_locked_version_meets_the_build_requirement(
+        self, pyproject: dict[str, Any], lock: dict[str, Any]
+    ) -> None:
+        # CI and the release build with the locked maturin; an sdist install
+        # builds with any maturin [build-system] requires allows
+        locked = interpreters._version_key(interpreters.maturin_version(lock)[1:])
+        [requirement] = [
+            r for r in pyproject["build-system"]["requires"] if r.startswith("maturin")
+        ]
+        for op, version in re.findall(r"(>=|<|==)([\d.]+)", requirement):
+            assert self.COMPARE[op](locked, interpreters._version_key(version)), (
+                f"uv.lock's maturin {locked} is outside {requirement}"
+            )
 
 
 class TestDrift:

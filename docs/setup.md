@@ -102,6 +102,17 @@ prerequisite at the top of this page with it: CI's `Interpreters` job fails
 while those disagree with the classifiers. Print the lists with
 `python3 scripts/interpreters.py github-output`.
 
+## maturin version
+
+CI and the release build with the maturin `uv.lock` pins, the one
+`uv run maturin` uses: `scripts/interpreters.py` reads it from the lock, and
+every maturin-action step passes it as `maturin-version`. Without that, the
+action takes the newest release that matches `[build-system] requires`. To
+move to a new maturin, update the lock (`uv lock --upgrade-package maturin`,
+or merge Dependabot's update); a test fails if the locked version falls
+outside `[build-system] requires`. maturin-action still installs `cffi` and,
+on Linux, `patchelf` with pip, unpinned; the action has no setting for that.
+
 ## Troubleshooting
 
 - **rustfmt reformats imports differently from CI**: you ran stable `cargo fmt`.
