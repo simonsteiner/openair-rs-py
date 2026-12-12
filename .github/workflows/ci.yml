@@ -103,13 +103,21 @@ jobs:
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           args: --release --out dist -i python
-      # Everything else comes from uv.lock, pinned and hashed, as wheels only.
+      # One hashed install, wheels only: the test tools pinned in uv.lock, and
+      # the wheel just built, pinned to its own hash.
       - name: Install wheel and run tests
         shell: bash
         run: |
-          uv export --locked --only-group test --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/test-requirements.txt"
-          python -m pip install --no-index --no-deps --only-binary :all: dist/*.whl
-          python -m pip install --only-binary :all: --require-hashes -r "$RUNNER_TEMP/test-requirements.txt"
+          requirements="$RUNNER_TEMP/test-requirements.txt"
+          uv export --locked --only-group test --no-emit-project --format requirements-txt -o "$requirements"
+          wheels=(dist/*.whl)
+          if [ "${#wheels[@]}" -ne 1 ]; then
+            echo "::error::expected one wheel in dist/, found ${wheels[*]}"
+            exit 1
+          fi
+          hash="$(sha256sum "${wheels[0]}" | cut -d' ' -f1)"
+          echo "./${wheels[0]} --hash=sha256:$hash" >> "$requirements"
+          python -m pip install --only-binary :all: --require-hashes -r "$requirements"
           python -m pytest
 
   python-lint:
