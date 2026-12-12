@@ -149,28 +149,41 @@ def _fail(problems: list[str]) -> None:
     sys.exit(1)
 
 
+def _check_wheels_command(args: list[str]) -> None:
+    directory, expected = pathlib.Path(args[0]), args[1:]
+    if problems := check_wheels(directory, expected):
+        _fail(problems)
+    print(f"{directory}: one wheel each for {' '.join(expected)}")
+
+
+def _checked_pyproject() -> dict[str, Any]:
+    pyproject = _pyproject()
+    if problems := drift(pyproject):
+        _fail(problems)
+    return pyproject
+
+
+def _github_output_command() -> None:
+    text = "".join(
+        f"{key}<<EOF\n{value}\nEOF\n"
+        for key, value in outputs(_checked_pyproject()).items()
+    )
+    if path := os.environ.get("GITHUB_OUTPUT"):
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(text)
+    else:
+        print(text, end="")
+
+
 def main(argv: list[str]) -> None:
     """Run one command."""
     command, args = (argv[0], argv[1:]) if argv else ("", [])
     if command == "check-wheels" and len(args) >= 2:
-        directory = pathlib.Path(args[0])
-        if problems := check_wheels(directory, args[1:]):
-            _fail(problems)
-        print(f"{directory}: one wheel each for {' '.join(args[1:])}")
-    elif command in ("check", "github-output") and not args:
-        pyproject = _pyproject()
-        if problems := drift(pyproject):
-            _fail(problems)
-        if command == "github-output":
-            text = "".join(
-                f"{key}<<EOF\n{value}\nEOF\n"
-                for key, value in outputs(pyproject).items()
-            )
-            if path := os.environ.get("GITHUB_OUTPUT"):
-                with open(path, "a", encoding="utf-8") as f:
-                    f.write(text)
-            else:
-                print(text, end="")
+        _check_wheels_command(args)
+    elif command == "check" and not args:
+        _checked_pyproject()
+    elif command == "github-output" and not args:
+        _github_output_command()
     else:
         sys.exit(__doc__)
 
