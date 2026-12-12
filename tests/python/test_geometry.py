@@ -7,6 +7,7 @@ import pytest
 from openair.geometry import (
     CIRCLE_POINTS,
     LatLng,
+    RingPart,
     circle_to_points,
     interpolate_arc,
     interpolate_arc_segment,
@@ -14,6 +15,7 @@ from openair.geometry import (
     segment_to_points,
     split_line_at_antimeridian,
     split_ring_at_antimeridian,
+    split_ring_parts_at_antimeridian,
 )
 from openair.model import Arc, ArcSegment, CircleGeometry, Point, PolygonGeometry
 
@@ -273,11 +275,62 @@ class TestAntimeridian:
         assert part == ring
         assert math.copysign(1.0, part[1][1]) == -1.0  # -0.0 stays -0.0
 
-    def test_ring_touching_180_is_not_cut(self) -> None:
+    def test_ring_touching_180_from_the_west_is_not_cut(self) -> None:
         ring = [(0.0, 179.0), (1.0, 180.0), (2.0, 179.0)]
         assert split_ring_at_antimeridian(ring) == [ring]
         ring = [(0.0, -179.0), (1.0, -180.0), (2.0, -179.0)]
         assert split_ring_at_antimeridian(ring) == [ring]
+
+    def test_ring_touching_180_from_the_east_is_cut_where_it_touches(self) -> None:
+        # a point on 180 counts as west: the west part keeps it on its edge and
+        # the east side is two parts meeting there; once this fell back to the
+        # whole ring, which spans the map
+        ring = [
+            (0.0, 175.0),
+            (10.0, 175.0),
+            (10.0, -175.0),
+            (5.0, 180.0),
+            (0.0, -175.0),
+        ]
+        assert split_ring_parts_at_antimeridian(ring) == [
+            RingPart([(0.0, 180.0), (0.0, 175.0), (10.0, 175.0), (10.0, 180.0), (5.0, 180.0)], frozenset({3, 4})),
+            RingPart([(10.0, -180.0), (10.0, -175.0), (5.0, -180.0)], frozenset({2})),
+            RingPart([(5.0, -180.0), (0.0, -175.0), (0.0, -180.0)], frozenset({2})),
+        ]  # fmt: skip
+
+    def test_crossings_at_one_point_pair_by_slope(self) -> None:
+        # two edges cross at the point (0.233023, 180); rounding put one of
+        # them a hair lower, and pairing by latitude alone joined the wrong
+        # chains and gave up
+        ring = [
+            (0.508293, -179.3767011099627), (0.233023, -180.0),
+            (-1.256338, -179.98648021697818), (-1.656379, -180.0),
+            (-0.293157, 179.6845124970705), (-0.079931, -180.0),
+            (0.304259, 178.2030745718289), (0.845788, 179.79558214779013),
+        ]  # fmt: skip
+        parts = split_ring_at_antimeridian(ring)
+        assert len(parts) == 3
+        assert all(span(part) < 2.0 for part in parts)
+
+    def test_cut_edges_are_only_the_cut(self) -> None:
+        # the notch's edge from 7 to 3 degrees north runs along 180 but is a
+        # boundary of the ring, so it is not a cut edge
+        notch = [
+            (0.0, 175.0), (10.0, 175.0), (10.0, -175.0), (7.0, -175.0),
+            (7.0, 180.0), (3.0, 180.0), (3.0, -175.0), (0.0, -175.0),
+        ]  # fmt: skip
+        west, *east = split_ring_parts_at_antimeridian(notch)
+        assert west.points == [
+            (0.0, 180.0), (0.0, 175.0), (10.0, 175.0), (10.0, 180.0), (7.0, 180.0), (3.0, 180.0)
+        ]  # fmt: skip
+        assert west.cut_edges == {3, 5}
+        assert [part.cut_edges for part in east] == [{3}, {3}]
+
+    def test_point_moved_by_a_turn_is_given_on_its_neighbours_side(self) -> None:
+        # kept as -180, the ring would run 179, -180, 179 and wrap the map
+        assert split_ring_at_antimeridian([(0.0, 179.0), (1.0, -180.0), (2.0, 179.0)]) == [
+            [(0.0, 179.0), (1.0, 180.0), (2.0, 179.0)]
+        ]  # fmt: skip
 
     def test_ring_around_a_pole_is_left_as_it_is(self) -> None:
         ring = [(85.0, lng) for lng in (-180.0, -90.0, 0.0, 90.0)]
