@@ -89,7 +89,13 @@ class TestOutputs:
 
 
 class TestMaturin:
-    COMPARE = {">=": operator.ge, "<": operator.lt, "==": operator.eq}
+    COMPARE = {
+        ">=": operator.ge,
+        ">": operator.gt,
+        "<=": operator.le,
+        "<": operator.lt,
+        "==": operator.eq,
+    }
 
     def test_version_is_the_locked_one(self) -> None:
         lock = {
@@ -105,6 +111,17 @@ class TestMaturin:
         with pytest.raises(SystemExit, match="maturin 0 times"):
             interpreters.maturin_version(lock)
 
+    def test_maturin_locked_twice_fails(self) -> None:
+        # uv splits a package by resolution marker when versions differ
+        lock = {
+            "package": [
+                {"name": "maturin", "version": "1.15.0"},
+                {"name": "maturin", "version": "1.16.0"},
+            ]
+        }
+        with pytest.raises(SystemExit, match="maturin 2 times"):
+            interpreters.maturin_version(lock)
+
     def test_locked_version_meets_the_build_requirement(
         self, pyproject: dict[str, Any], lock: dict[str, Any]
     ) -> None:
@@ -114,7 +131,11 @@ class TestMaturin:
         [requirement] = [
             r for r in pyproject["build-system"]["requires"] if r.startswith("maturin")
         ]
-        for op, version in re.findall(r"(>=|<|==)([\d.]+)", requirement):
+        specifiers = requirement.removeprefix("maturin").split(",")
+        for specifier in specifiers:
+            match = re.fullmatch(r"\s*(>=|>|<=|<|==)\s*([\d.]+)\s*", specifier)
+            assert match, f"cannot check {specifier!r} in {requirement}"
+            op, version = match.groups()
             assert self.COMPARE[op](locked, interpreters._version_key(version)), (
                 f"uv.lock's maturin {locked} is outside {requirement}"
             )
