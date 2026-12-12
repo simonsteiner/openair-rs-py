@@ -1,0 +1,274 @@
+"""Tests for the KML export.
+
+airspace-viewer wrote its KML with simplekml; this module writes the same
+solids without it.
+"""
+
+import logging
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import openair
+from openair.kml import UNLIMITED_ALTITUDE_M, convert_airspace_to_kml
+from openair.model import (
+    Airspace,
+    Altitude,
+    AltitudeType,
+    CircleGeometry,
+    Point,
+    PolygonGeometry,
+)
+
+FIXTURES = Path(__file__).parent / "fixtures"
+EXAMPLE_DATA = Path(__file__).resolve().parents[2] / "example_data"
+NS = {"k": "http://www.opengis.net/kml/2.2"}
+
+TRIANGLE = [(46.9, 8.4), (46.95, 8.5), (46.8, 8.45)]
+GND = Altitude(AltitudeType.GND)
+
+
+def polygon(points: list[tuple[float, float]]) -> PolygonGeometry:
+    return PolygonGeometry(segments=[Point(lat=lat, lng=lng) for lat, lng in points])
+
+
+def airspace(lower: Altitude, upper: Altitude, **fields: Any) -> Airspace:
+    fields.setdefault("name", "X")
+    fields.setdefault("class_", "D")
+    fields.setdefault("geom", polygon(TRIANGLE))
+    return Airspace(lower_bound=lower, upper_bound=upper, **fields)
+
+
+def document(airspaces: Any) -> ET.Element:
+    root = ET.fromstring(convert_airspace_to_kml(airspaces))
+    assert root.tag == f"{{{NS['k']}}}kml"
+    found = root.find("k:Document", NS)
+    assert found is not None
+    return found
+
+
+def placemark(item: Airspace) -> ET.Element:
+    [found] = document([item]).findall("k:Placemark", NS)
+    return found
+
+
+def positions(element: ET.Element) -> list[tuple[float, ...]]:
+    text = element.findtext(".//k:coordinates", namespaces=NS)
+    assert text
+    return [tuple(float(n) for n in position.split(",")) for position in text.split()]
+
+
+def color(doc: ET.Element, mark: ET.Element) -> str | None:
+    """Return the colour of the style a placemark points to."""
+    url = mark.findtext("k:styleUrl", namespaces=NS)
+    assert url and url.startswith("#")
+    [style] = [s for s in doc.findall("k:Style", NS) if s.get("id") == url[1:]]
+    return style.findtext(".//k:color", namespaces=NS)
+
+
+class TestSolid:
+    def test_airspace_from_the_ground_is_one_extruded_polygon(self) -> None:
+        mark = placemark(airspace(GND, Altitude(AltitudeType.FEET_AMSL, 5000)))
+        assert mark.find("k:MultiGeometry", NS) is None
+        [poly] = mark.findall("k:Polygon", NS)
+        assert poly.findtext("k:extrude", namespaces=NS) == "1"
+        assert poly.findtext("k:altitudeMode", namespaces=NS) == "absolute"
+        # positions are lng,lat,metres and the ring is closed
+        assert positions(poly) == [
+            (8.4, 46.9, 1524.0),
+            (8.5, 46.95, 1524.0),
+            (8.45, 46.8, 1524.0),
+            (8.4, 46.9, 1524.0),
+        ]
+
+    def test_zero_feet_above_ground_is_the_ground(self) -> None:
+        upper = Altitude(AltitudeType.FEET_AGL, 1000)
+        mark = placemark(airspace(Altitude(AltitudeType.FEET_AGL, 0), upper))
+        [poly] = mark.findall("k:Polygon", NS)
+        assert poly.findtext("k:extrude", namespaces=NS) == "1"
+        assert poly.findtext("k:altitudeMode", namespaces=NS) == "relativeToGround"
+        assert positions(poly)[0][2] == pytest.approx(304.8)
+
+    def test_airspace_above_the_ground_has_faces_and_walls(self) -> None:
+        lower = Altitude(AltitudeType.FEET_AMSL, 5000)
+        mark = placemark(airspace(lower, Altitude(AltitudeType.FLIGHT_LEVEL, 95)))
+        [solid] = mark.findall("k:MultiGeometry", NS)
+        top, bottom, *walls = solid.findall("k:Polygon", NS)
+        assert {p.findtext("k:extrude", namespaces=NS) for p in solid} == {"0"}
+        assert {p.findtext("k:altitudeMode", namespaces=NS) for p in solid} == {
+            "absolute"
+        }
+        assert [p[2] for p in positions(top)] == pytest.approx([2895.6] * 4)
+        assert {p[2] for p in positions(bottom)} == {1524.0}
+        # one wall per edge of the closed ring, each a closed quad between the bounds
+        assert len(walls) == 3
+        first = positions(walls[0])
+        assert [p[:2] for p in first] == [
+            (8.4, 46.9),
+            (8.5, 46.95),
+            (8.5, 46.95),
+            (8.4, 46.9),
+            (8.4, 46.9),
+        ]
+        assert [p[2] for p in first] == pytest.approx(
+            [1524.0, 1524.0, 2895.6, 2895.6, 1524.0]
+        )
+
+    def test_heights_above_ground_are_relative_to_ground(self) -> None:
+        lower = Altitude(AltitudeType.FEET_AGL, 1000)
+        mark = placemark(airspace(lower, Altitude(AltitudeType.FEET_AGL, 2000)))
+        modes = {p.findtext("k:altitudeMode", namespaces=NS) for p in mark.iter()}
+        assert modes - {None} == {"relativeToGround"}
+
+    def test_unlimited_and_other_upper_bounds(self) -> None:
+        unlimited = placemark(airspace(GND, Altitude(AltitudeType.UNLIMITED)))
+        assert positions(unlimited)[0][2] == UNLIMITED_ALTITUDE_M == 60000.0
+        other = placemark(airspace(GND, Altitude(AltitudeType.OTHER, "4500.0.5FT")))
+        assert other.findtext(".//k:altitudeMode", namespaces=NS) == "absolute"
+        assert positions(other)[0][2] == 0.0
+
+    def test_circle(self) -> None:
+        geom = CircleGeometry(centerpoint={"lat": 46.0, "lng": 8.0}, radius=1.0)
+        mark = placemark(
+            airspace(GND, Altitude(AltitudeType.FEET_AMSL, 3000), geom=geom)
+        )
+        ring = positions(mark)
+        # 36 points around the circle plus the closing point
+        assert len(ring) == 37
+        assert ring[0] == ring[-1]
+        assert ring[0] == pytest.approx((8.0, 46.0 + 1852 / 111320, 914.4))
+
+    def test_two_point_polygon_is_a_red_line(self) -> None:
+        cable = airspace(
+            GND, Altitude(AltitudeType.FEET_AGL, 300), geom=polygon(TRIANGLE[:2])
+        )
+        doc = document([cable])
+        [mark] = doc.findall("k:Placemark", NS)
+        assert mark.find("k:Polygon", NS) is None
+        [line] = mark.findall("k:LineString", NS)
+        assert [p[:2] for p in positions(line)] == [(8.4, 46.9), (8.5, 46.95)]
+        assert color(doc, mark) == "ff0000ff"
+        assert doc.find("k:Style/k:LineStyle", NS) is not None
+
+
+class TestPlacemark:
+    def test_name_description_and_colour(self) -> None:
+        item = airspace(
+            GND, Altitude(AltitudeType.FLIGHT_LEVEL, 95), name="TRA", class_="R"
+        )
+        doc = document([item])
+        [mark] = doc.findall("k:Placemark", NS)
+        assert mark.findtext("k:name", namespaces=NS) == "TRA"
+        assert mark.findtext("k:description", namespaces=NS) == (
+            "TRA (Restricted)\nLower: GND\nUpper: FL 95"
+        )
+        # KML colours are aabbggrr: amber #ffc107, opaque
+        assert color(doc, mark) == "ff07c1ff"
+
+    def test_airspace_above_the_ground_is_coloured_too(self) -> None:
+        # simplekml left these in the default colour: it dropped the styles of
+        # the polygons inside a MultiGeometry
+        item = airspace(
+            Altitude(AltitudeType.FEET_AMSL, 5000),
+            Altitude(AltitudeType.FLIGHT_LEVEL, 95),
+            class_="Q",
+        )
+        doc = document([item])
+        [mark] = doc.findall("k:Placemark", NS)
+        assert mark.find("k:MultiGeometry", NS) is not None
+        assert color(doc, mark) == "ff50af4c"
+
+    def test_one_style_per_colour(self) -> None:
+        upper = Altitude(AltitudeType.FLIGHT_LEVEL, 95)
+        items = [
+            airspace(GND, upper, class_=ac) for ac in ("R", "R", "Q", "FOO", "BAR")
+        ]
+        doc = document(items)
+        colors = [
+            s.findtext(".//k:color", namespaces=NS) for s in doc.findall("k:Style", NS)
+        ]
+        assert colors == ["ff07c1ff", "ff50af4c", "ff999999"]
+
+    def test_airspace_without_name(self) -> None:
+        mark = placemark(airspace(GND, Altitude(AltitudeType.UNLIMITED), name=None))
+        assert mark.find("k:name", NS) is None
+        assert mark.findtext("k:description", namespaces=NS) == (
+            "Unnamed airspace (D)\nLower: GND\nUpper: Unlimited"
+        )
+
+    def test_text_is_escaped(self) -> None:
+        name = 'R&D <"TRA"> \x0b zone'
+        mark = placemark(airspace(GND, Altitude(AltitudeType.UNLIMITED), name=name))
+        # the vertical tab is not allowed in XML and is dropped
+        assert mark.findtext("k:name", namespaces=NS) == 'R&D <"TRA">  zone'
+
+
+class TestDocument:
+    def test_classes_fixture(self) -> None:
+        raw = openair.parse_file(FIXTURES / "classes.txt")
+        kml = convert_airspace_to_kml(raw)
+        assert kml.startswith('<?xml version="1.0" encoding="UTF-8"?>\n')
+        assert "Restricted Legacy (Restricted)" in kml
+        marks = ET.fromstring(kml).findall(".//k:Placemark", NS)
+        assert [m.findtext("k:name", namespaces=NS) for m in marks] == [
+            "Restricted Legacy",
+            "Danger Legacy",
+            "Control Zone",
+            "Restricted V2",
+            "Unknown Class",
+            None,
+        ]
+        # only the last one starts above the ground
+        assert [m.find("k:MultiGeometry", NS) is not None for m in marks] == [
+            False,
+            False,
+            False,
+            False,
+            False,
+            True,
+        ]
+
+    def test_accepts_dicts_and_objects(self) -> None:
+        from openair.model import convert_raw_airspace
+
+        raw = openair.parse_file(FIXTURES / "classes.txt")
+        typed = [convert_raw_airspace(r) for r in raw]
+        assert convert_airspace_to_kml(typed) == convert_airspace_to_kml(raw)
+
+    def test_empty(self) -> None:
+        assert list(document([])) == []
+
+    def test_airspace_with_nothing_to_draw_is_skipped_and_logged(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        items = [
+            airspace(GND, GND, name="Empty", geom=PolygonGeometry()),
+            airspace(GND, GND, name="No geometry", geom=None),
+            object(),
+            airspace(GND, GND, name="Fine"),
+        ]
+        with caplog.at_level(logging.WARNING, logger="openair.kml"):
+            marks = document(items).findall("k:Placemark", NS)
+        assert [m.findtext("k:name", namespaces=NS) for m in marks] == ["Fine"]
+        assert [r.getMessage() for r in caplog.records] == [
+            "Skipping airspace 'Empty': no geometry to draw",
+            "Skipping airspace 'No geometry': no geometry to draw",
+            "Skipping airspace None: not convertible",
+        ]
+
+    def test_simplekml_is_not_needed(self) -> None:
+        assert "simplekml" not in sys.modules
+
+    @pytest.mark.parametrize("name", ["Switzerland.txt", "Germany.txt", "pao2025.txt"])
+    def test_example_is_well_formed(self, name: str) -> None:
+        raw = openair.parse_file(EXAMPLE_DATA / name)
+        doc = document(raw)
+        marks = doc.findall("k:Placemark", NS)
+        assert len(marks) == len(raw)
+        style_ids = {s.get("id") for s in doc.findall("k:Style", NS)}
+        assert {m.findtext("k:styleUrl", namespaces=NS) for m in marks} == {
+            f"#{style_id}" for style_id in style_ids
+        }
