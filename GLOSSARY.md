@@ -47,6 +47,10 @@ _Avoid_: legacy type, legacy token
 Moving a legacy class into the type and setting the class to `UNC`.
 _Avoid_: conversion, mapping
 
+**Display class**:
+The name an airspace is shown under on a map, derived from its class and type: `Restricted` for the legacy class `R`; for an unclassified airspace, its type, mapped the same way (`UNC` with type `R` is `Restricted`, with `OFR` it is `GliderProhibited`); otherwise the class itself. Colours are keyed by it.
+_Avoid_: class name, display name
+
 ### Vertical extent
 
 **Lower bound**:
@@ -78,6 +82,9 @@ _Avoid_: vertex (a point is only one kind of segment)
 
 **Circle**:
 A geometry given by a centre point and a radius in nautical miles (`DC`).
+
+**Line obstacle**:
+A polygon of two points, such as a cable or a power line; exported as a line instead of a surface.
 
 ### Operational data
 

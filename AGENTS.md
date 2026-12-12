@@ -1,6 +1,6 @@
 # openair-rs-py
 
-Python bindings for reading and writing OpenAir airspace files, published to PyPI as `openair-rs-py`. The Rust crate in `src/` (a fork of upstream glide-rs/openair-rs) does all parsing and writing; `src/python.rs` exposes it through PyO3 as `openair.openair`, and the pure-Python package in `python/openair/` re-exports it, adds the typed dict shapes and the `openair` CLI. Airspaces cross the boundary as plain dicts in the same shape as the crate's serde JSON.
+Python bindings for reading and writing OpenAir airspace files, published to PyPI as `openair-rs-py`. The Rust crate in `src/` (a fork of upstream glide-rs/openair-rs) does all parsing and writing; `src/python.rs` exposes it through PyO3 as `openair.openair`, and the pure-Python package in `python/openair/` re-exports it, adds the typed dict shapes, the GeoJSON and KML export and the `openair` CLI. Airspaces cross the boundary as plain dicts in the same shape as the crate's serde JSON.
 Domain terms are in `GLOSSARY.md`; there are no ADRs yet.
 
 ## Commands
@@ -24,9 +24,15 @@ cargo run --example parse_file example_data/Switzerland.txt  # parse a fixture f
 ### Rust and Python boundary
 
 - **Parsing and writing live only in the Rust crate.** The Python package never re-implements them; it calls `parse_string`, `parse_file`, `write_string` and `write_file` from `src/python.rs`.
-- **Airspaces are plain dicts, not classes.** Keys are camelCase and tagged unions carry a `"type"` key, mirroring serde.
+- **Airspaces are plain dicts, not classes.** Keys are camelCase and tagged unions carry a `"type"` key, mirroring serde. The dataclasses in `openair.model` are a view built from the dicts for the exports; nothing returns them in place of the dicts.
 - **Change the dict shape in three places.** A serde change in `src/` needs matching updates to `python/openair/types.py` (the `TypedDict`s) and `python/openair/openair.pyi` (the extension stub).
 - **`class` is the raw `AC` token.** Unknown tokens are kept verbatim; only `normalize_legacy_classes=True` (Rust `Airspace::normalize_legacy_class`) turns a legacy class into `UNC` plus a type.
+
+### Export modules
+
+- **The export is pure Python with no dependencies.** `openair.model`, `geometry`, `geojson`, `kml`, `colors` and `units` use only the standard library; KML is written by hand, not with a KML library.
+- **Exports never print.** They log skipped airspaces on the `openair.geojson` and `openair.kml` loggers.
+- **`class` in exported output is the display class.** `display_class()` in `openair.model` derives it from the raw tokens; the model keeps the raw tokens in `class_` and `type_`.
 
 ### Changelog and versions
 
@@ -36,6 +42,7 @@ cargo run --example parse_file example_data/Switzerland.txt  # parse a fixture f
 ### Tests and fixtures
 
 - **Real-world fixtures live in `example_data/`.** Record the source of every new file in `example_data/README.md`.
+- **Hand-written OpenAir fixtures live in `tests/python/fixtures/`.**
 - **Rust tests use insta snapshots** in `tests/snapshots/`; Python tests are in `tests/python/`.
 - **Project words for the spell checker go in `cspell-dictionary.txt`.**
 
@@ -57,6 +64,7 @@ cargo run --example parse_file example_data/Switzerland.txt  # parse a fixture f
 - `README.md`: what the package is, install, usage, CLI, migrating from 0.1.x; also the PyPI page.
 - `docs/setup.md`: read before building, running hooks, or when a tool disagrees with CI.
 - `docs/releasing.md`: read before touching the release or publish workflows or cutting a release.
+- `docs/geojson-kml-export.md`: read before changing `openair.model`, `geojson`, `kml`, `geometry` or `colors`; it records which behaviour was chosen where the two apps this code came from differed.
 - `docs/reference/`: the OpenAir format spec (`openair-format.txt`) and the upstream crate README; read when parser behaviour is in question.
 - `CHANGELOG.md`: release notes and the `### Unreleased` section to add to.
 - `GLOSSARY.md`: domain terms; use them in code, docs and commit messages.
