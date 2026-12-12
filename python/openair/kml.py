@@ -154,7 +154,7 @@ def _ring(airspace: Airspace) -> Ring:
         ring = [(lng, lat) for lat, lng in circle_to_points(geom)]
     else:
         return []
-    if len(ring) >= 3 and ring[0] != ring[-1]:
+    if len(ring) >= 3:
         ring.append(ring[0])
     return ring
 

@@ -17,8 +17,9 @@ Each airspace becomes one feature. Its properties are:
 - ``color``: the colour of the display class (see `openair.colors`)
 - ``geometryType``: ``"line"``, only on a line obstacle
 
-A polygon or circle becomes a closed ``Polygon``. A polygon of two points is a
-line obstacle (a cable, a power line) and becomes a ``LineString``. An airspace
+A polygon or circle becomes a closed ``Polygon`` whose ring runs
+counterclockwise, as RFC 7946 asks. A polygon of two distinct points is a line
+obstacle (a cable, a power line) and becomes a ``LineString``. An airspace
 that leaves fewer than two points is skipped and logged on the
 ``openair.geojson`` logger.
 """
@@ -48,14 +49,21 @@ def _positions(points: Iterable[tuple[float, float]]) -> list[list[float]]:
     return [[lng, lat] for lat, lng in points]
 
 
+def _ring(coordinates: list[list[float]]) -> list[list[float]]:
+    """Close a ring and turn it counterclockwise, as RFC 7946 asks of an outer ring."""
+    ring = [*coordinates, coordinates[0]]
+    twice_area = sum(
+        x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(ring, ring[1:], strict=False)
+    )
+    return ring[::-1] if twice_area < 0 else ring
+
+
 def _polygon(
     geom: PolygonGeometry, properties: dict[str, Any]
 ) -> dict[str, Any] | None:
     coordinates = _positions(polygon_to_points(geom))
     if len(coordinates) > 2:
-        if coordinates[0] != coordinates[-1]:
-            coordinates.append(coordinates[0])
-        return {"type": "Polygon", "coordinates": [coordinates]}
+        return {"type": "Polygon", "coordinates": [_ring(coordinates)]}
     if len(coordinates) == 2:
         properties["geometryType"] = "line"
         properties["color"] = LINE_OBSTACLE_COLOR
@@ -68,8 +76,7 @@ def _circle(geom: CircleGeometry) -> dict[str, Any] | None:
     coordinates = _positions(circle_to_points(geom))
     if not coordinates:
         return None
-    coordinates.append(coordinates[0])
-    return {"type": "Polygon", "coordinates": [coordinates]}
+    return {"type": "Polygon", "coordinates": [_ring(coordinates)]}
 
 
 def _feature(airspace: Airspace) -> dict[str, Any] | None:

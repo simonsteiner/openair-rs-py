@@ -161,16 +161,20 @@ def segment_to_points(segment: Any) -> list[LatLng]:
 
 
 def polygon_to_points(geom: PolygonGeometry) -> list[LatLng]:
-    """Return the points of a polygon in order, as it is written: not closed.
+    """Return the distinct points of a polygon in order, not closed.
 
     A point that repeats the one before it is dropped, which is what happens
-    where an arc starts on the preceding ``DP`` record.
+    where an arc starts on the preceding ``DP`` record. So is a last point that
+    repeats the first, as in a file that closes its polygon itself: A, B, A is
+    two points, a line obstacle.
     """
     points: list[LatLng] = []
     for segment in geom.segments:
         for point in segment_to_points(segment):
             if not points or points[-1] != point:
                 points.append(point)
+    if len(points) > 1 and points[-1] == points[0]:
+        points.pop()
     return points
 
 

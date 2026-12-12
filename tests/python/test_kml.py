@@ -154,6 +154,14 @@ class TestSolid:
         assert color(doc, mark) == "ff0000ff"
         assert doc.find("k:Style/k:LineStyle", NS) is not None
 
+    def test_polygon_closed_back_to_its_start_is_a_line(self) -> None:
+        geom = polygon([TRIANGLE[0], TRIANGLE[1], TRIANGLE[0]])
+        doc = document([airspace(GND, Altitude(AltitudeType.FEET_AGL, 300), geom=geom)])
+        [mark] = doc.findall("k:Placemark", NS)
+        assert mark.find("k:Polygon", NS) is None
+        [line] = mark.findall("k:LineString", NS)
+        assert [p[:2] for p in positions(line)] == [(8.4, 46.9), (8.5, 46.95)]
+
 
 class TestPlacemark:
     def test_name_description_and_colour(self) -> None:

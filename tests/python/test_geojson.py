@@ -34,6 +34,13 @@ def polygon(points: list[tuple[float, float]]) -> PolygonGeometry:
     return PolygonGeometry(segments=[Point(lat=lat, lng=lng) for lat, lng in points])
 
 
+def _signed_area(ring: list[list[float]]) -> float:
+    """Return twice the signed area of a ring; positive is counterclockwise."""
+    return sum(
+        x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(ring, ring[1:], strict=False)
+    )
+
+
 def features(airspaces: Any) -> list[dict[str, Any]]:
     collection = convert_airspace_to_geojson(airspaces)
     assert collection["type"] == "FeatureCollection"
@@ -51,13 +58,28 @@ class TestGeometry:
         assert feature["type"] == "Feature"
         assert feature["geometry"]["type"] == "Polygon"
         [ring] = feature["geometry"]["coordinates"]
-        # the ring is closed and positions are [lng, lat]
-        assert ring == [[8.4, 46.9], [8.5, 46.95], [8.45, 46.8], [8.4, 46.9]]
+        # the ring is closed, positions are [lng, lat], and the clockwise
+        # triangle is turned counterclockwise as RFC 7946 asks
+        assert ring == [[8.4, 46.9], [8.45, 46.8], [8.5, 46.95], [8.4, 46.9]]
 
     def test_polygon_closed_in_the_file_is_not_closed_twice(self) -> None:
         geom = polygon([*TRIANGLE, TRIANGLE[0]])
         [feature] = features([Airspace(name="P", class_="D", geom=geom)])
         assert len(feature["geometry"]["coordinates"][0]) == 4
+
+    def test_counterclockwise_polygon_keeps_its_order(self) -> None:
+        geom = polygon(TRIANGLE[::-1])
+        [feature] = features([Airspace(name="P", class_="D", geom=geom)])
+        [ring] = feature["geometry"]["coordinates"]
+        assert ring == [[8.45, 46.8], [8.5, 46.95], [8.4, 46.9], [8.45, 46.8]]
+
+    def test_polygon_closed_back_to_its_start_is_a_line(self) -> None:
+        geom = polygon([TRIANGLE[0], TRIANGLE[1], TRIANGLE[0]])
+        [feature] = features([Airspace(name="Cable", class_="Q", geom=geom)])
+        assert feature["geometry"] == {
+            "type": "LineString",
+            "coordinates": [[8.4, 46.9], [8.5, 46.95]],
+        }
 
     def test_two_point_polygon_becomes_linestring(self) -> None:
         cable = Airspace(name="Cable", class_="Q", geom=polygon(TRIANGLE[:2]))
@@ -253,7 +275,8 @@ class TestCollection:
             if geometry["type"] == "Polygon":
                 [ring] = geometry["coordinates"]
                 assert ring[0] == ring[-1]
-                assert len(ring) >= 3
+                assert len(ring) >= 4
+                assert _signed_area(ring) > 0
             else:
                 assert geometry["type"] == "LineString"
                 assert len(geometry["coordinates"]) == 2

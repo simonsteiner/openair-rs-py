@@ -152,10 +152,16 @@ class TestPolygon:
             segments=[Point(46.0, 8.0), arc.start, arc, arc.end, Point(46.0, 8.0)]
         )
         points = polygon_to_points(geom)
-        assert len(points) == 1 + len(interpolate_arc(arc)) + 1
+        assert len(points) == 1 + len(interpolate_arc(arc))
         assert all(a != b for a, b in zip(points, points[1:], strict=False))
-        # only neighbours are compared: the closing point stays
-        assert points[0] == points[-1]
+        # the closing point repeats the first, so it goes too
+        assert points[0] != points[-1]
+
+    def test_polygon_closed_back_to_its_start_is_two_points(self) -> None:
+        geom = PolygonGeometry(
+            segments=[Point(46.0, 8.0), Point(46.1, 8.1), Point(46.0, 8.0)]
+        )
+        assert polygon_to_points(geom) == [(46.0, 8.0), (46.1, 8.1)]
 
 
 class TestCircle:

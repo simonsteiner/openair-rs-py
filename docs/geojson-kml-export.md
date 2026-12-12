@@ -83,6 +83,14 @@ from `UNC` to `FIS`, `ASRA` or `Fir` for airspace-viewer, and 84 from `OFR` or
 skipped them, which cut corners off polygons: in `example_data/pao2025.txt`,
 36 of 148 airspaces have arcs, and 2 of those collapsed into line obstacles.
 
+**Rings follow RFC 7946.** Both apps wrote a ring in the order of the file and
+drew circles clockwise, and a polygon written as A, B, A came out as a ring of
+three positions. Here a GeoJSON ring runs counterclockwise, as RFC 7946 asks of
+an outer ring, and a last point that repeats the first is dropped before
+counting, so A, B, A is a line obstacle in GeoJSON and KML. No file in
+`example_data/` has such a polygon; the orientation changes the order of the
+positions, not the shape.
+
 **Logging.** A library does not print and cannot use an app's logging helper.
 `openair.geojson` and `openair.kml` log on loggers of those names: a warning
 for each airspace that is skipped. There is no `verbose` parameter.
