@@ -121,7 +121,7 @@ Four things differ, on purpose:
   `Unnamed airspace`.
 - **Coordinates are plain decimals of at most 7 places** (about 1 cm). Python's
   `repr` wrote a number below 1e-4 with an exponent, which KML does not allow.
-  It also takes France down to 12.1 MB.
+  It also takes France down to 12.0 MB.
 
 ## Colours and units
 
