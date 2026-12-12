@@ -92,7 +92,8 @@ class TestArc:
 
     def test_keeps_the_exact_ends_and_the_radius(self) -> None:
         arc = self.arc()
-        assert arc.start is not None and arc.end is not None
+        assert arc.start is not None
+        assert arc.end is not None
         points = interpolate_arc(arc)
         # the sweep comes from computed bearings, so it may round up one step
         assert len(points) in (19, 20)
@@ -144,7 +145,8 @@ class TestPolygon:
 
     def test_a_point_repeating_the_one_before_is_dropped(self) -> None:
         arc = TestArc().arc()
-        assert arc.start is not None and arc.end is not None
+        assert arc.start is not None
+        assert arc.end is not None
         # the DP record before a DB record usually repeats the start of the arc
         geom = PolygonGeometry(
             segments=[Point(46.0, 8.0), arc.start, arc, arc.end, Point(46.0, 8.0)]
@@ -181,6 +183,7 @@ class TestCircle:
             CircleGeometry(radius=1.0),
             CircleGeometry(centerpoint={"lat": 46.0, "lng": 8.0}),
             CircleGeometry(centerpoint={"lat": 46.0, "lng": 8.0}, radius=-1.0),
+            CircleGeometry(centerpoint={"lat": 46.0, "lng": 8.0}, radius=math.nan),
             CircleGeometry(centerpoint={"lat": 46.0}, radius=1.0),  # type: ignore[arg-type]
             CircleGeometry(centerpoint=[46.0], radius=1.0),
             CircleGeometry(centerpoint=["46", "8"], radius=1.0),  # type: ignore[list-item]

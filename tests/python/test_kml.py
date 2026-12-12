@@ -64,7 +64,8 @@ def positions(element: ET.Element) -> list[tuple[float, ...]]:
 def color(doc: ET.Element, mark: ET.Element) -> str | None:
     """Return the colour of the style a placemark points to."""
     url = mark.findtext("k:styleUrl", namespaces=NS)
-    assert url and url.startswith("#")
+    assert url is not None
+    assert url.startswith("#")
     [style] = [s for s in doc.findall("k:Style", NS) if s.get("id") == url[1:]]
     return style.findtext(".//k:color", namespaces=NS)
 

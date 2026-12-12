@@ -25,7 +25,6 @@ logger.
 """
 
 import logging
-import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 from xml.sax.saxutils import escape
@@ -55,12 +54,20 @@ RELATIVE_TO_GROUND = "relativeToGround"
 Ring = list[tuple[float, float]]  # (lng, lat), the order KML uses
 Position = tuple[float, float, float]  # (lng, lat, altitude in metres)
 
-# Characters XML 1.0 does not allow, which a name read from a file may hold.
-_NOT_XML = re.compile("[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]")
+
+def _is_xml_char(char: str) -> bool:
+    """Return whether XML 1.0 allows a character; a name read from a file may not."""
+    code = ord(char)
+    return (
+        code in (0x9, 0xA, 0xD)
+        or 0x20 <= code <= 0xD7FF
+        or 0xE000 <= code <= 0xFFFD
+        or code >= 0x10000
+    )
 
 
 def _text(value: str) -> str:
-    return escape(_NOT_XML.sub("", value))
+    return escape("".join(filter(_is_xml_char, value)))
 
 
 def _hex_to_kml_color(hex_color: str) -> str:

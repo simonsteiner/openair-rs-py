@@ -88,10 +88,8 @@ def _sweep_deg(angle_start: float, angle_end: float, clockwise: bool) -> float:
     A zero sweep is a full circle.
     """
     if clockwise:
-        sweep = (angle_end - angle_start) % 360.0
-        return sweep if sweep != 0.0 else 360.0
-    sweep = -((angle_start - angle_end) % 360.0)
-    return sweep if sweep != 0.0 else -360.0
+        return (angle_end - angle_start) % 360.0 or 360.0
+    return -((angle_start - angle_end) % 360.0 or 360.0)
 
 
 def _steps(sweep: float) -> int:
@@ -202,7 +200,7 @@ def circle_to_points(geom: CircleGeometry) -> list[LatLng]:
     enough for the radii airspaces have.
     """
     center = _center(geom.centerpoint)
-    if center is None or not geom.radius > 0:
+    if center is None or math.isnan(geom.radius) or geom.radius <= 0:
         return []
     lat, lng = center
     radius_deg = nautical_miles_to_meters(geom.radius) / _METERS_PER_DEGREE
