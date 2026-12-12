@@ -15,6 +15,11 @@ Possible log types:
 
 ### Unreleased
 
+- [added] `openair.geojson.convert_airspace_to_geojson()`: airspaces as a GeoJSON `FeatureCollection` for drawing on a map. Arcs (`DA`, `DB`) and circles become points; a two-point polygon becomes a `LineString`; each feature carries the display class, the altitudes as text and in metres, and a colour
+- [added] `openair.kml.convert_airspace_to_kml()`: airspaces as KML solids between their lower and upper bound. Written with the standard library; the package still has no runtime dependencies
+- [added] `openair.model`: `Airspace`, `Altitude` and geometry dataclasses built from the airspace dicts by `convert_raw_airspace()`, and `display_class()`, which maps the raw `AC` and `AY` tokens to the name an airspace is shown under (`R` to `Restricted`, as 0.1.x named it)
+- [added] `openair.geometry` (arc and circle interpolation), `openair.colors` (the colour of each display class) and `openair.units`
+- [added] `docs/geojson-kml-export.md`: these modules replace the copies in xctsk-viewer and airspace-viewer; the note lists what moved, which behaviour was kept where the copies differed, and what each app changes to switch over
 - [changed] Dev tooling: the pre-commit token budget (`check-file-tokens.py`) and em/en dash check (`check-dashes.py`) run from the `simonsteiner/skills` lefthook remote (pinned to `hooks.v1.0.0`) instead of a copy in `scripts/hooks/`; the first commit after `uv run lefthook install` needs network once
 
 ### v0.2.1 (2026-09-27)

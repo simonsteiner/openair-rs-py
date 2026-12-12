@@ -12,6 +12,8 @@ Python bindings for reading and writing OpenAir airspace files, backed by the Ru
   `ZSM`, legacy `R`/`Q`/`CTR`) is kept verbatim
 - Extension records: `AY`, `AF`, `AG`, `AX`, `AA`
 - Polygons, circles and arcs; decimal altitudes such as `4500.0FT AMSL`
+- GeoJSON and KML export for drawing airspaces on a map, with arcs and circles
+  turned into points; no extra dependencies
 - `openair` command-line tool that converts OpenAir to JSON
 
 ## Installation
@@ -54,6 +56,51 @@ openair.write_file(airspaces, "out.txt")
 Parse errors raise `ValueError`, unreadable files raise `OSError`.
 
 For type checking, annotate with `openair.Airspace` (or the other types in `openair.types`).
+
+### GeoJSON and KML
+
+```python
+import json
+
+import openair
+from openair.geojson import convert_airspace_to_geojson
+from openair.kml import convert_airspace_to_kml
+
+airspaces = openair.parse_file("path/to/airspace.txt")
+
+# A FeatureCollection: one Polygon (or LineString) feature per airspace
+collection = convert_airspace_to_geojson(airspaces)
+with open("airspace.geojson", "w", encoding="utf-8") as f:
+    json.dump(collection, f)
+
+# A KML document: each airspace a solid between its lower and upper bound
+with open("airspace.kml", "w", encoding="utf-8") as f:
+    f.write(convert_airspace_to_kml(airspaces))
+```
+
+Each GeoJSON feature carries `name`, `class`, `lowerBound`, `upperBound` (text
+such as `"1524 m AMSL"`), `lowerMeters`, `lowerRef`, `upperMeters`, `upperRef`,
+`description` and `color`.
+
+`class` in the output is the display class: a legacy class is shown under the
+name 0.1.x used (`R` as `Restricted`, `Q` as `Danger`), and an `AC UNC`
+airspace under its `AY` type. `openair.colors` holds the colour of each.
+
+Both functions also take `openair.model.Airspace` objects, a typed view of the
+dicts with snake_case attributes:
+
+```python
+from openair.model import convert_raw_airspace
+
+airspace = convert_raw_airspace(airspaces[0])
+print(airspace.class_, airspace.airspace_class, airspace.upper_bound.to_text())
+# R Restricted 1524 m AMSL
+```
+
+An airspace that cannot be drawn is skipped and logged on the `openair.geojson`
+or `openair.kml` logger. See
+[docs/geojson-kml-export.md](https://github.com/simonsteiner/openair-rs-py/blob/main/docs/geojson-kml-export.md)
+for the details.
 
 ### Command line
 
@@ -103,6 +150,7 @@ The parser returns airspaces as Python dictionaries with this structure:
 
 - [docs/setup.md](https://github.com/simonsteiner/openair-rs-py/blob/main/docs/setup.md): development setup, tests, git hooks
 - [docs/releasing.md](https://github.com/simonsteiner/openair-rs-py/blob/main/docs/releasing.md): cutting a release and publishing to PyPI
+- [docs/geojson-kml-export.md](https://github.com/simonsteiner/openair-rs-py/blob/main/docs/geojson-kml-export.md): the GeoJSON and KML export, and how it differs from the code xctsk-viewer and airspace-viewer carried
 - [CHANGELOG.md](https://github.com/simonsteiner/openair-rs-py/blob/main/CHANGELOG.md): release notes
 - [GLOSSARY.md](https://github.com/simonsteiner/openair-rs-py/blob/main/GLOSSARY.md): OpenAir and domain terms used in the code and docs
 - [AGENTS.md](https://github.com/simonsteiner/openair-rs-py/blob/main/AGENTS.md): rules for coding agents working on this repo
