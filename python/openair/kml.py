@@ -32,18 +32,17 @@ from xml.sax.saxutils import escape
 from openair.colors import LINE_OBSTACLE_COLOR, get_airspace_color
 from openair.geometry import circle_to_points, polygon_to_points
 from openair.model import (
+    UNNAMED,
     Airspace,
     Altitude,
     AltitudeType,
     CircleGeometry,
     PolygonGeometry,
-    convert_raw_airspace,
+    altitude_to_numeric,
+    convert_each,
 )
-from openair.units import feet_to_meters
 
 logger = logging.getLogger(__name__)
-
-UNNAMED = "Unnamed airspace"
 
 # Where an unlimited upper bound is drawn, in metres. For display only.
 UNLIMITED_ALTITUDE_M = 60000.0
@@ -83,18 +82,11 @@ def _hex_to_kml_color(hex_color: str) -> str:
 
 def _altitude(altitude: Altitude) -> tuple[str, float]:
     """Return the KML altitude mode and the altitude in metres."""
-    value = altitude.number() or 0.0
-    if altitude.type == AltitudeType.GND:
-        return RELATIVE_TO_GROUND, 0.0
-    if altitude.type == AltitudeType.FEET_AMSL:
-        return ABSOLUTE, feet_to_meters(value)
-    if altitude.type == AltitudeType.FEET_AGL:
-        return RELATIVE_TO_GROUND, feet_to_meters(value)
-    if altitude.type == AltitudeType.FLIGHT_LEVEL:
-        return ABSOLUTE, feet_to_meters(value * 100.0)
-    if altitude.type == AltitudeType.UNLIMITED:
+    numeric = altitude_to_numeric(altitude)
+    if numeric["ref"] == "UNLIMITED":
         return ABSOLUTE, UNLIMITED_ALTITUDE_M
-    return ABSOLUTE, 0.0
+    mode = RELATIVE_TO_GROUND if numeric["ref"] == "AGL" else ABSOLUTE
+    return mode, numeric["meters"] or 0.0
 
 
 def _starts_at_ground(lower_bound: Altitude) -> bool:
@@ -220,23 +212,9 @@ def convert_airspace_to_kml(airspaces: Iterable[Airspace | Mapping[str, Any]]) -
         The KML document as a string. Write it to a file as UTF-8.
     """
     styles: dict[str, str] = {}
-    placemarks = []
-    for item in airspaces:
-        name = (
-            item.get("name")
-            if isinstance(item, Mapping)
-            else getattr(item, "name", None)
-        )
-        try:
-            airspace = convert_raw_airspace(item) if isinstance(item, Mapping) else item
-            placemark = _placemark(airspace, styles)
-        except Exception:
-            logger.warning("Skipping airspace %r: not convertible", name, exc_info=True)
-            continue
-        if placemark is None:
-            logger.warning("Skipping airspace %r: no geometry to draw", name)
-            continue
-        placemarks.append(placemark)
+    placemarks = convert_each(
+        airspaces, lambda airspace: _placemark(airspace, styles), logger
+    )
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<kml xmlns="http://www.opengis.net/kml/2.2">',

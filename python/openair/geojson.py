@@ -31,17 +31,16 @@ from typing import Any
 from openair.colors import LINE_OBSTACLE_COLOR, get_airspace_color
 from openair.geometry import circle_to_points, polygon_to_points
 from openair.model import (
+    UNNAMED,
     Airspace,
     CircleGeometry,
     PolygonGeometry,
     altitude_to_numeric,
     altitude_to_text,
-    convert_raw_airspace,
+    convert_each,
 )
 
 logger = logging.getLogger(__name__)
-
-UNNAMED = "Unnamed airspace"
 
 
 def _positions(points: Iterable[tuple[float, float]]) -> list[list[float]]:
@@ -121,23 +120,7 @@ def convert_airspace_to_geojson(
     Returns:
         A ``FeatureCollection`` dict, ready for ``json.dumps``.
     """
-    features = []
-    for item in airspaces:
-        name = (
-            item.get("name")
-            if isinstance(item, Mapping)
-            else getattr(item, "name", None)
-        )
-        try:
-            airspace = convert_raw_airspace(item) if isinstance(item, Mapping) else item
-            feature = _feature(airspace)
-        except Exception:
-            logger.warning("Skipping airspace %r: not convertible", name, exc_info=True)
-            continue
-        if feature is None:
-            logger.warning("Skipping airspace %r: no geometry to draw", name)
-            continue
-        features.append(feature)
+    features = convert_each(airspaces, _feature, logger)
     return {"type": "FeatureCollection", "features": features}
 
 

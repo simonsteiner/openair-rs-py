@@ -15,10 +15,11 @@ Example:
     ('R', 'Restricted', 'FL 95')
 """
 
-from collections.abc import Mapping, Sequence
+import logging
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar
 
 from openair.types import Coord
 from openair.units import feet_to_meters
@@ -344,6 +345,44 @@ def altitude_to_numeric(altitude: Any) -> dict[str, Any]:
     return {"meters": round(feet_to_meters(value * feet_per_unit), 1), "ref": reference}
 
 
+# How the exports describe an airspace without a name.
+UNNAMED = "Unnamed airspace"
+
+_T = TypeVar("_T")
+
+
+def convert_each(
+    airspaces: Iterable[Airspace | Mapping[str, Any]],
+    convert: Callable[[Airspace], _T | None],
+    logger: logging.Logger,
+) -> list[_T]:
+    """Convert each airspace with ``convert``, skipping the ones it cannot.
+
+    This is the loop `openair.geojson` and `openair.kml` share. Dicts are
+    turned into `Airspace` objects first. An airspace that raises, or that
+    ``convert`` returns None for, is skipped and logged on ``logger`` as a
+    warning; the others are not affected.
+    """
+    results = []
+    for item in airspaces:
+        name = (
+            item.get("name")
+            if isinstance(item, Mapping)
+            else getattr(item, "name", None)
+        )
+        try:
+            airspace = convert_raw_airspace(item) if isinstance(item, Mapping) else item
+            result = convert(airspace)
+        except Exception:
+            logger.warning("Skipping airspace %r: not convertible", name, exc_info=True)
+            continue
+        if result is None:
+            logger.warning("Skipping airspace %r: no geometry to draw", name)
+            continue
+        results.append(result)
+    return results
+
+
 __all__ = [
     "LEGACY_CLASS_NAMES",
     "Airspace",
@@ -356,8 +395,10 @@ __all__ = [
     "Point",
     "PolygonGeometry",
     "PolygonSegment",
+    "UNNAMED",
     "altitude_to_numeric",
     "altitude_to_text",
+    "convert_each",
     "convert_raw_airspace",
     "display_class",
 ]
