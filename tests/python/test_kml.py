@@ -240,6 +240,14 @@ class TestAntimeridian:
                 ],
                 [5.0, 8.0],
             ),
+            # a notch from the west along 180 from 3 to 7 degrees north
+            (
+                [
+                    (0.0, 175.0), (3.0, 175.0), (3.0, 180.0), (7.0, 180.0),
+                    (7.0, 175.0), (10.0, 175.0), (10.0, -175.0), (0.0, -175.0),
+                ],
+                [3.0, 7.0],
+            ),
         ],
     )  # fmt: skip
     def test_boundary_on_180_keeps_its_wall(

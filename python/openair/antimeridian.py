@@ -167,68 +167,145 @@ def _partners(crossings: list[tuple[float, float]]) -> dict[int, int]:
     return partners
 
 
-def _on_the_cut(chains: list[_Chain]) -> set[frozenset[int]]:
-    """Return the crossings of each chain that runs only along the antimeridian.
-
-    Such a chain is an edge of the ring lying on the antimeridian, with the
-    inside of the ring on the other side. It makes no part of its own, and the
-    part on the other side runs along the same stretch: that stretch is a real
-    edge there, not a cut.
-    """
-    return {
-        frozenset((chain.start, chain.end))
-        for chain in chains
-        if all(lng == _cut_lng(chain.east) for _, lng in chain.points)
-    }
-
-
 def _join(
-    first: _Chain,
-    by_start: dict[int, _Chain],
-    partners: dict[int, int],
-    on_the_cut: set[frozenset[int]],
-) -> RingPart | None:
+    first: _Chain, by_start: dict[int, _Chain], partners: dict[int, int]
+) -> list[LatLng] | None:
     """Join a chain with the chains that close a part with it, along the cut.
 
     Returns None if a chain is missing, which happens to a ring that crosses
     itself.
     """
     points = list(first.points)
-    cut_edges = set()
-    end = first.end
-    while partners[end] != first.start:
-        chain = by_start.pop(partners[end], None)
+    target = partners[first.end]
+    while target != first.start:
+        chain = by_start.pop(target, None)
         if chain is None:
             return None
-        if (
-            points[-1] != chain.points[0]
-            and frozenset((end, chain.start)) not in on_the_cut
-        ):
-            cut_edges.add(len(points) - 1)
         for point in chain.points:
             _append(points, point)
-        end = chain.end
+        target = partners[chain.end]
     if len(points) > 1 and points[-1] == points[0]:
         points.pop()
-    elif frozenset((end, first.start)) not in on_the_cut:
-        cut_edges.add(len(points) - 1)
-    return RingPart(points, frozenset(cut_edges))
+    return points
 
 
 def _join_side(
-    chains: list[_Chain], partners: dict[int, int], on_the_cut: set[frozenset[int]]
-) -> list[RingPart] | None:
-    """Return the parts the chains on one side make, or None as `_join` does."""
+    chains: list[_Chain], partners: dict[int, int]
+) -> list[list[LatLng]] | None:
+    """Return the rings the chains on one side make, or None as `_join` does."""
     by_start = {chain.start: chain for chain in chains}
-    parts = []
+    rings = []
     while by_start:
-        first = by_start.pop(next(iter(by_start)))
-        part = _join(first, by_start, partners, on_the_cut)
-        if part is None:
+        ring = _join(by_start.pop(next(iter(by_start))), by_start, partners)
+        if ring is None:
             return None
-        if len(part.points) >= 3:
-            parts.append(part)
-    return parts
+        rings.append(ring)
+    return rings
+
+
+def _on_line(points: list[LatLng], i: int, line: float) -> bool:
+    """Return whether edge ``i`` (to the next point, cyclically) lies on the line."""
+    return points[i][1] == line and points[(i + 1) % len(points)][1] == line
+
+
+def _touch(points: list[LatLng], line: float) -> tuple[int, int] | None:
+    """Return an edge on the line and a vertex of the ring inside it, if any."""
+    n = len(points)
+    on_line = [j for j in range(n) if points[j][1] == line]
+    for i in range(n):
+        if not _on_line(points, i, line):
+            continue
+        low, high = sorted((points[i][0], points[(i + 1) % n][0]))
+        for j in on_line:
+            if low < points[j][0] < high:
+                return i, j
+    return None
+
+
+def _cyclic(points: list[LatLng], start: int, stop: int) -> list[LatLng]:
+    """Return the points from ``start`` to ``stop`` inclusive, wrapping round."""
+    n = len(points)
+    return [points[(start + k) % n] for k in range((stop - start) % n + 1)]
+
+
+def _untouched(points: list[LatLng], line: float) -> list[list[LatLng]]:
+    """Split a ring where it touches its own edge on the line.
+
+    A ring whose vertex lies inside one of its edges on the antimeridian
+    touches itself there, which GeoJSON viewers and validators reject; the two
+    rings either side of the vertex meet there instead. Rings with no area,
+    all of whose points lie on the line, are dropped.
+    """
+    touch = _touch(points, line)
+    if touch is None:
+        if len(points) < 3 or all(lng == line for _, lng in points):
+            return []
+        return [points]
+    i, j = touch
+    return _untouched(_cyclic(points, i + 1, j), line) + _untouched(
+        _cyclic(points, j, i), line
+    )
+
+
+def _spans(rings: list[list[LatLng]], line: float) -> list[tuple[float, float]]:
+    """Return the latitudes each edge on the line spans, as (low, high)."""
+    spans = []
+    for ring in rings:
+        for i, (lat, _) in enumerate(ring):
+            if _on_line(ring, i, line):
+                end = ring[(i + 1) % len(ring)][0]
+                spans.append((min(lat, end), max(lat, end)))
+    return spans
+
+
+def _stretches(
+    start: float, end: float, other_side: list[tuple[float, float]]
+) -> list[tuple[float, bool]]:
+    """Return where an edge on the line from ``start`` to ``end`` changes.
+
+    Each item is the latitude a stretch of the edge ends at and whether the
+    other side has an edge along it, which makes the stretch a cut.
+    """
+    breaks = {lat for span in other_side for lat in span}
+    inner = sorted(
+        (b for b in breaks if min(start, end) < b < max(start, end)),
+        reverse=end < start,
+    )
+    stretches: list[tuple[float, bool]] = []
+    previous = start
+    for stop in [*inner, end]:
+        middle = (previous + stop) / 2
+        cut = any(low < middle < high for low, high in other_side)
+        if stretches and stretches[-1][1] == cut:
+            stretches.pop()
+        stretches.append((stop, cut))
+        previous = stop
+    return stretches
+
+
+def _with_cut_edges(
+    points: list[LatLng], line: float, other_side: list[tuple[float, float]]
+) -> RingPart:
+    """Return a ring with the edges where the other side meets it marked as cut.
+
+    An edge on the antimeridian is a cut where the ring goes on across it,
+    which is where the other side has an edge too; elsewhere it is a real edge
+    of the ring. An edge that is both is split where it changes.
+    """
+    out: list[LatLng] = []
+    cut_edges = set()
+    for i, point in enumerate(points):
+        out.append(point)
+        if not _on_line(points, i, line):
+            continue
+        end = points[(i + 1) % len(points)][0]
+        stretches = _stretches(point[0], end, other_side)
+        for k, (stop, cut) in enumerate(stretches):
+            if cut:
+                cut_edges.add(len(out) - 1)
+            if k < len(stretches) - 1:
+                out.append((stop, line))
+    return RingPart(out, frozenset(cut_edges))
 
 
 def split_ring_parts_at_antimeridian(points: Sequence[LatLng]) -> list[RingPart]:
@@ -244,14 +321,19 @@ def split_ring_parts_at_antimeridian(points: Sequence[LatLng]) -> list[RingPart]
         return [RingPart(ring.unmoved(), frozenset())]
     chains, crossings = _chains(ring)
     partners = _partners(crossings)
-    on_the_cut = _on_the_cut(chains)
-    parts = []
+    sides = []
     for east in (False, True):
-        side = _join_side([c for c in chains if c.east == east], partners, on_the_cut)
-        if side is None:
+        rings = _join_side([c for c in chains if c.east == east], partners)
+        if rings is None:
             return [RingPart(list(points), frozenset())]  # crosses itself
-        parts += side
-    return parts
+        line = _cut_lng(east)
+        sides.append([piece for r in rings for piece in _untouched(r, line)])
+    spans = [_spans(sides[0], ANTIMERIDIAN), _spans(sides[1], -ANTIMERIDIAN)]
+    return [
+        _with_cut_edges(r, _cut_lng(bool(side)), spans[1 - side])
+        for side in (0, 1)
+        for r in sides[side]
+    ]
 
 
 def split_ring_at_antimeridian(points: Sequence[LatLng]) -> list[list[LatLng]]:
@@ -263,10 +345,9 @@ def split_ring_at_antimeridian(points: Sequence[LatLng]) -> list[list[LatLng]]:
 
     Each part runs along the antimeridian where it was cut, at longitude 180
     on the west side and -180 on the east side, and is not closed; parts west
-    of the antimeridian come first. A point on the antimeridian counts as
-    west: a ring that touches it from the west is not cut there, and a ring
-    that crosses it and also touches it from the east is cut into parts that
-    meet there.
+    of the antimeridian come first. A ring that only touches the antimeridian
+    is not cut. A ring that crosses it is also cut where it touches it, from
+    either side, into parts that meet there, so no part touches itself.
 
     A ring that does not cross is the one part. A point whose longitude no
     step moved keeps its value; one moved by a whole turn is given on the

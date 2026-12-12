@@ -99,9 +99,9 @@ points on both sides, and its ring spanned the whole map. Repro:
 that meet the antimeridian at 180 and -180. In GeoJSON the parts form a
 `MultiPolygon` (a `MultiLineString` for a line obstacle), as RFC 7946 section
 3.1.9 asks; each ring is closed, counterclockwise and at least four positions
-long. A point on the antimeridian counts as west, so a shape that crosses it
-and also touches it from the east is cut into parts that meet there; one that
-only touches it is not cut. A shape that does not cross
+long. A ring that crosses the antimeridian is also cut where it touches it,
+from either side, into parts that meet there, so no ring touches itself; one
+that only touches it is not cut. A shape that does not cross
 keeps its single `Polygon` or `LineString`, and every point whose longitude
 needed no move keeps its value: the output for every file in `example_data/`
 (none crosses) is byte-for-byte what it was. A point that is moved is given on
@@ -111,8 +111,9 @@ pole, which has no inside on either side to cut it into, and a
 self-intersecting ring whose crossings cannot be paired.
 
 KML is cut the same way, into one `MultiGeometry` of a solid per part, with no
-wall along the cut. The splitter says which edges of a part are cut edges, so
-an edge of the airspace that really lies on 180 keeps its wall. A part is a
+wall along the cut. The splitter says which edges of a part are cut edges:
+a stretch of 180 is cut where parts on both sides run along it, so an edge of
+the airspace that really lies on 180 keeps its wall. A part is a
 top face, a bottom face unless the airspace starts at the ground, and a wall
 per edge that is not cut, from the lower bound (0 m for the ground) up; one
 polygon extruded to the ground would extrude its cut edge as well. Keeping one solid with continuous longitudes past 180

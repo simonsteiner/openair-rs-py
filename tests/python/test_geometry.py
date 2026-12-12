@@ -298,10 +298,44 @@ class TestAntimeridian:
             RingPart([(5.0, -180.0), (0.0, -175.0), (0.0, -180.0)], frozenset({2})),
         ]  # fmt: skip
 
+    def test_ring_touching_180_from_the_west_is_cut_where_it_touches(self) -> None:
+        # as one part the west side would run along 180 from 0 to 10 degrees
+        # north through its own point (5, 180), touching itself there
+        ring = [
+            (5.0, 180.0),
+            (0.0, 175.0),
+            (0.0, -175.0),
+            (10.0, -175.0),
+            (10.0, 175.0),
+        ]
+        assert split_ring_parts_at_antimeridian(ring) == [
+            RingPart([(10.0, 180.0), (10.0, 175.0), (5.0, 180.0)], frozenset({2})),
+            RingPart([(5.0, 180.0), (0.0, 175.0), (0.0, 180.0)], frozenset({2})),
+            RingPart([(0.0, -180.0), (0.0, -175.0), (10.0, -175.0), (10.0, -180.0)], frozenset({3})),
+        ]  # fmt: skip
+
+    def test_notch_from_the_west_on_180_is_a_wall_of_the_east_part(self) -> None:
+        # the notch's edge from 3 to 7 degrees north runs along 180 with the
+        # ring east of it: the west side is two parts, and the east part's
+        # edge along 180 is cut from 0 to 3 and 7 to 10 and real in between
+        ring = [
+            (0.0, 175.0), (3.0, 175.0), (3.0, 180.0), (7.0, 180.0),
+            (7.0, 175.0), (10.0, 175.0), (10.0, -175.0), (0.0, -175.0),
+        ]  # fmt: skip
+        assert split_ring_parts_at_antimeridian(ring) == [
+            RingPart([(0.0, 180.0), (0.0, 175.0), (3.0, 175.0), (3.0, 180.0)], frozenset({3})),
+            RingPart([(7.0, 180.0), (7.0, 175.0), (10.0, 175.0), (10.0, 180.0)], frozenset({3})),
+            RingPart(
+                [(10.0, -180.0), (10.0, -175.0), (0.0, -175.0), (0.0, -180.0), (3.0, -180.0), (7.0, -180.0)],
+                frozenset({3, 5}),
+            ),
+        ]  # fmt: skip
+
     def test_crossings_at_one_point_pair_by_slope(self) -> None:
         # two edges cross at the point (0.233023, 180); rounding put one of
         # them a hair lower, and pairing by latitude alone joined the wrong
-        # chains and gave up
+        # chains and gave up. The west side also touches 180 at
+        # (-0.079931, 180), so it is two parts meeting there
         ring = [
             (0.508293, -179.3767011099627), (0.233023, -180.0),
             (-1.256338, -179.98648021697818), (-1.656379, -180.0),
@@ -309,7 +343,7 @@ class TestAntimeridian:
             (0.304259, 178.2030745718289), (0.845788, 179.79558214779013),
         ]  # fmt: skip
         parts = split_ring_at_antimeridian(ring)
-        assert len(parts) == 3
+        assert len(parts) == 4
         assert all(span(part) < 2.0 for part in parts)
 
     def test_cut_edges_are_only_the_cut(self) -> None:
