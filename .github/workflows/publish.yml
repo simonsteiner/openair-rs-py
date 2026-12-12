@@ -101,9 +101,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: 3.x
-      # The interpreters are listed, not found: the musl-cross image adds new
-      # ones without notice, and PyO3 0.29 cannot build for PyPy 3.12. These
-      # are the musllinux wheels v0.2.1 shipped.
+      # The interpreters are listed, not found: when cross-compiling, maturin
+      # finds them in its own built-in list, which grows with each release
+      # (1.16 added CPython 3.15, 3.15t and PyPy 3.12, and PyO3 0.29 cannot
+      # build for PyPy 3.12). These are the musllinux wheels v0.2.1 shipped.
       - name: Build wheels
         uses: PyO3/maturin-action@v1
         with:
