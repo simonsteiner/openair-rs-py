@@ -97,15 +97,19 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+      # The one source build: the extension under test, from this checkout.
       - name: Build wheel
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           args: --release --out dist -i python
+      # Everything else comes from uv.lock, pinned and hashed, as wheels only.
       - name: Install wheel and run tests
         shell: bash
         run: |
-          python -m pip install --no-index --find-links dist openair-rs-py
-          python -m pip install pytest
+          uv export --locked --only-group test --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/test-requirements.txt"
+          python -m pip install --no-index --no-deps --only-binary :all: dist/*.whl
+          python -m pip install --only-binary :all: --require-hashes -r "$RUNNER_TEMP/test-requirements.txt"
           python -m pytest
 
   python-lint:
@@ -116,7 +120,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
-      - run: uv sync --locked
-      - run: uv run ruff check
-      - run: uv run ruff format --check
-      - run: uv run mypy --explicit-package-bases python tests/python
+      # The tools only, from uv.lock and as wheels: the checks read the
+      # extension's type stub, so the extension itself is not built here.
+      - run: uv sync --locked --no-build --no-install-project
+      - run: uv run --locked --no-build --no-sync ruff check
+      - run: uv run --locked --no-build --no-sync ruff format --check
+      - run: uv run --locked --no-build --no-sync mypy --explicit-package-bases python tests/python
