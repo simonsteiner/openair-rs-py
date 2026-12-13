@@ -15,6 +15,8 @@ Possible log types:
 
 ### Unreleased
 
+- [changed] Rust core synced with upstream glide-rs/openair-rs v0.6.1. No change in behaviour: its one fix, glide-rs/openair-rs#55 (display records between header records), is the one the Python bindings' 0.2.0 already carried
+
 ### v0.3.1 (2026-12-13)
 
 - [changed] GeoJSON coordinates are rounded to 7 decimal places (about 1 cm), as the KML's already were, instead of written at full float precision: the GeoJSON for `example_data/` is 70 % of its size (`Switzerland.txt`: 455 KB to 329 KB), and no position moves by more than 5e-8 degrees. `openair.geometry.round_coordinate` and `COORDINATE_DECIMALS` do the rounding for both exports
@@ -107,6 +109,10 @@ Rust core synced with upstream glide-rs/openair-rs v0.6.0.
 - [added] Python examples and documentation
 
 ## Original Rust Crate (openair-rs)
+
+### v0.6.1 (2026-09-27)
+
+- [fixed] Ignore display records in header-based airspace separation (#55)
 
 ### v0.6.0 (2026-08-22)
 

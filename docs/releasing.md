@@ -47,7 +47,7 @@ and attests the wheels but publishes nothing.
 
 - `pyproject.toml` holds the package version; `openair.__version__` reads it
   from the installed metadata. The `Cargo.toml` version tracks the upstream
-  crate and is not bumped here
+  crate and only moves when upstream is merged in
 - Publishing uses PyPI [trusted publishing](https://docs.pypi.org/trusted-publishers/):
   on pypi.org the publisher is `simonsteiner/openair-rs-py`, workflow
   `publish.yml`, environment `pypi`. No API token secret is needed. For a manual
