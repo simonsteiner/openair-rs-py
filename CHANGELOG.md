@@ -15,6 +15,8 @@ Possible log types:
 
 ### Unreleased
 
+### v0.3.0 (2026-12-13)
+
 - [added] `openair.geojson.convert_airspace_to_geojson()`: airspaces as a GeoJSON `FeatureCollection` for drawing on a map. Arcs (`DA`, `DB`) and circles become points; a two-point polygon becomes a `LineString`; each feature carries the display class, the altitudes as text and in metres, and a colour
 - [added] `openair.kml.convert_airspace_to_kml()`: airspaces as KML solids between their lower and upper bound. Written with the standard library; the package still has no runtime dependencies
 - [added] `openair.model`: `Airspace`, `Altitude` and geometry dataclasses built from the airspace dicts by `convert_raw_airspace()`, and `display_class()`, which maps the raw `AC` and `AY` tokens to the name an airspace is shown under (`R` to `Restricted`, as 0.1.x named it)
