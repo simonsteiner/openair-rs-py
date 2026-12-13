@@ -15,7 +15,7 @@ Possible log types:
 
 ### Unreleased
 
-- [changed] Rust core synced with upstream glide-rs/openair-rs v0.6.1. No change in behaviour: its one fix, glide-rs/openair-rs#55 (display records between header records), is the one 0.2.0 already carried
+- [changed] Rust core synced with upstream glide-rs/openair-rs v0.6.1. No change in behaviour: its one fix, glide-rs/openair-rs#55 (display records between header records), is the one the Python bindings' 0.2.0 already carried
 
 ### v0.3.1 (2026-12-13)
 

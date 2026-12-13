@@ -2,7 +2,7 @@
 
 The Rust crate in `src/` is a fork of [glide-rs/openair-rs](https://github.com/glide-rs/openair-rs). This note records where the fork stands against upstream, which upstream changes to take, and which of our Rust changes to offer back. Read it before syncing with upstream or sending anything there.
 
-Reviewed on 2026-12-13 against upstream `main` at `40171ad` (Pin dependencies, #59) and upstream's open issues and PRs on that date.
+Reviewed on 2026-12-13 against upstream `main` at `40171ad` (Pin dependencies, #59) and upstream's open issues and PRs on that date. Open #30 (clippy lint config) and #58 (Renovate's dependency dashboard) were read and need nothing from us.
 
 ## Where we stand
 
@@ -18,9 +18,9 @@ Reviewed on 2026-12-13 against upstream `main` at `40171ad` (Pin dependencies, #
 | #57 `0f2b873`: trusted publishing release workflow to crates.io | No | **Skip.** We never publish to crates.io, and `release.yml` and `publish.yml` already do this for PyPI | None |
 | #28, `bb765e5`, `e0b622e`, `0455d98`: Renovate replaces Dependabot, nightly rustfmt toolchain in a CI variable `RUST_NIGHTLY_VERSION`, commit `Cargo.lock` | Partly: we commit `Cargo.lock` and pin the nightly in `docs/setup.md` and CI | **Skip.** Our Dependabot covers Actions and uv; Rust gets security updates only, on purpose (`.github/dependabot.yml`) | None |
 | #59 `40171ad`: pin dev-dependencies to exact versions (`criterion =0.7.0`, `insta =1.49.0`, ...) | No | **Skip.** `Cargo.lock` already pins them for our builds; exact requirements only add merge noise | None |
-| Open #60 (Renovate): Rust `1.90.0` to `1.100.1`, nightly to `nightly-2026-12-12`, `criterion` 0.8, patch bumps of `log`, `serde`, `serde_json`, `env_logger` | Not merged upstream | **Wait.** Take the toolchain and nightly together with upstream once it merges, so `cargo fmt` output stays identical on both sides | None |
+| Open #60 (Renovate): Rust `1.90.0` to `1.100.1`, a newer rustfmt nightly, `criterion` 0.8, patch bumps of `log`, `serde`, `serde_json`, `env_logger` | Not merged upstream | **Wait.** Take the toolchain and nightly together with upstream once it merges, so `cargo fmt` output stays identical on both sides | None |
 | Open #61 (Renovate): lock file maintenance | Not merged upstream | **Skip.** Our `Cargo.lock` is ours | None |
-| Open issue #6: handling invalid airspaces (one bad airspace fails the file) | Same behaviour: `parse_airspaces()` in `src/python.rs` stops at the first error | **Watch.** If upstream lets the iterator continue after an error, a `skip_invalid` option for Python becomes possible | Would add an option, not a key |
+| Open issue #6: return invalid airspaces, marked as such, instead of dropping or failing on them | Not done here either: `parse_airspaces()` in `src/python.rs` stops at the first error | **Watch.** If upstream returns invalid airspaces with a marker, take it with the next sync | The marker would be a new key in the dict, so `types.py` and `openair.pyi` change too |
 
 ### How `v0.6.1` was taken
 
@@ -81,7 +81,7 @@ DP 45:01:00 N 006:01:00 E
 
 Upstream `main`: `(?(1371.6m) → ?(4500.0FT AMSL))`. Ours: `(4500 ft AMSL → 4500 ft AMSL)`.
 
-- **Against it:** the v2 spec's altitudes are whole numbers (`300ft`, `1500m`); none of the five files in `example_data/`, French ones included, has a decimal altitude; nothing fails; and the change is 60 lines plus a design choice (round to whole feet, or a new `Altitude` variant that changes the serde shape for every user).
+- **Against it:** the v2 spec's altitude examples are whole numbers (`300ft`, `1500m`) and it defines no decimal form; none of the five files in `example_data/`, French ones included, has a decimal altitude; nothing fails; and the change is 60 lines plus a design choice (round to whole feet, or a new `Altitude` variant that changes the serde shape for every user).
 - **Recommendation: do not send.** Keep `parse_decimal` and `parse_malformed_decimal` here. Reconsider only if upstream users report it.
 
 #### 3. serde `Deserialize` for the airspace types (part of `8fabade`): keep in the fork

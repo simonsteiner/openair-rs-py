@@ -37,7 +37,7 @@ cargo run --example parse_file example_data/Switzerland.txt  # parse a fixture f
 ### Changelog and versions
 
 - **Every user-visible change gets a `CHANGELOG.md` entry under `### Unreleased`** in the `## Python Bindings (openair-rs-py)` section, as a list item with a log type (`[added]`, `[changed]`, `[fixed]`, …). The upstream Rust section below it is not edited.
-- **`pyproject.toml` holds the package version.** The `Cargo.toml` version tracks upstream and is never bumped here.
+- **`pyproject.toml` holds the package version.** The `Cargo.toml` version tracks upstream and only moves when upstream is merged in.
 
 ### Tests and fixtures
 
@@ -57,7 +57,7 @@ cargo run --example parse_file example_data/Switzerland.txt  # parse a fixture f
 - **Stable `cargo fmt` is wrong here.** `.rustfmt.toml` uses unstable options that only `cargo +nightly-2025-10-18 fmt` applies, and CI checks with that nightly.
 - **Rust tests need `--features serde`** for the serde snapshot tests; the bindings need `--features python`, which maturin enables by itself.
 - **A height without a unit is feet AMSL.** `AH 2300 MSL` and `AH 4572` are both feet, as the OpenAir spec says.
-- **Upstream's tags have our tag names.** Upstream's `v0.3.1` is not ours; `git fetch upstream --tags` puts theirs in `refs/tags/`, where a push would publish them. Fetch them as `docs/upstream.md` says.
+- **Upstream's tags have our tag names.** Upstream's `v0.3.1` is not ours; `git fetch upstream --tags` puts theirs in `refs/tags/`, where a later `git push --tags` would publish them. Fetch them as `docs/upstream.md` says.
 - **`gh` defaults to the upstream repo in this fork.** Pass `--repo simonsteiner/openair-rs-py` to `gh pr` and `gh issue` commands.
 
 ## Docs
