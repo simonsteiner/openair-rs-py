@@ -30,15 +30,24 @@ Reviewed on 2026-12-13 against upstream `main` at `40171ad` (Pin dependencies, #
 
 Each change in `git diff 4c624ef HEAD -- src tests Cargo.toml`, sorted by what it is. None has an upstream issue or PR yet, except the one already merged.
 
+### What upstream asks of contributors
+
+- **No contributing guide and no policy on AI-written code.** The repo has no `CONTRIBUTING.md`, no issue or PR templates, and the `glide-rs` organisation has no `.github` repo. `MAINTENANCE.md` only says that non-trivial changes get a second maintainer's review, with a merge after one to two weeks without one.
+- **Two maintainers review in their own time.** Every PR we send costs them a review; a Copilot review bot runs on PRs, but a maintainer approves and merges.
+- **What has worked:** issues that name a real file that fails. #47 (an airspace without `AN` in the German DAeC file) and our #54 (the competition file `pao2025.txt`) were fixed within ten days and the same day. Our #55 was a small patch with a failing test, merged the same day ("seems reasonable. thanks :)").
+- **What cost them:** our #56 was opened against upstream by mistake and closed with an apology. Anything else we send should be something the owner has read, can explain, and would have sent without an agent. It should say plainly if an agent wrote the patch.
+
+So the bar for each item below: a real, public file that fails or loses data upstream, and a patch small enough to review in a minute. Our code being agent-written is not itself a problem for a two-line fix; it is for a 60-line feature nobody asked for.
+
 ### Already upstream
 
 - **`SP`/`SB`/`AT` between header records** (`e81af7f`): upstream #54 and #55, merged into `v0.6.1`.
 
-### General fixes upstream would want
+### Candidates, and why none is ready to send
 
-#### 1. Latitude degrees padded to three digits (`2e29853`)
+#### 1. Latitude degrees padded to three digits (`2e29853`): hold until a public file shows it
 
-Upstream rejects the whole file when a producer pads latitude degrees to longitude's width. `v0.4.0` accepted it (its coordinate regex allowed `[0-9]{1,3}` for both components); the manual parser of #40 (`v0.5.0`) limited latitude to two digits. This is a regression.
+Upstream rejects the whole file when a producer pads latitude degrees to longitude's width. `v0.4.0` accepted it (its coordinate regex allowed `[0-9]{1,3}` for both components); the manual parser of #40 (`v0.5.0`) limited latitude to two digits.
 
 ```
 AC R
@@ -52,14 +61,13 @@ DP 004:46:57 N 076:01:46 W
 
 Upstream `main`: `Error: Invalid coord: "004:45:57 N 076:00:46 W"`. Ours: `PADDED LATITUDE (GND → FL100) {Polygon[3]}`.
 
-- **Change:** `parse_coord_component()` in `src/coords.rs` allows three digits for both components; the existing range check still rejects latitudes above 90.
-- **Test:** `parse_digit_count_limits` in `src/coords.rs` (padded `004` and `090` parse, `123` and four-digit degrees still fail); Python: `test_latitude_padded_to_three_digits` in `tests/python/test_openair.py`.
-- **Gap:** no real-world file in `example_data/` has these lines. The two competition files that broke are not committed; an upstream issue is stronger with the producer named.
-- **Recommendation: offer it.** Issue first (regression since `v0.5.0`, with the repro), then a PR of the `coords.rs` hunk and its test.
+- **Against it:** the OpenAir v2 spec (Naviter) says `DD:MM:SS` for latitude and `DDD:MM:SS` for longitude, so upstream's two-digit limit follows the spec, and padded latitude is malformed input. Upstream's crate docs say the parser is lenient "based on real life data", so the case for it is a real file, and the two competition files that broke for us are not public or committed here.
+- **For it:** the change is three lines in `parse_coord_component()` (`src/coords.rs`), the range check still rejects latitudes above 90, and it costs one test (`parse_digit_count_limits`).
+- **Recommendation: do not send now.** If a public file with padded latitudes turns up, open an issue with it and the repro, as #54 did, and offer the three-line patch. Until then it stays in the fork.
 
-#### 2. Decimal altitudes (`27979f4`)
+#### 2. Decimal altitudes (`27979f4`): keep in the fork
 
-Upstream reads `4500.0FT AMSL` and `1371.6m` as `Altitude::Other`, so the airspace parses but its bound is unknown. Some French sources write altitudes this way. `v0.4.0` did not read them either, so this is an improvement, not a regression.
+Upstream reads `4500.0FT AMSL` and `1371.6m` as `Altitude::Other`: the airspace still parses, only its bound is unknown. `v0.4.0` did not read them either.
 
 ```
 AC R
@@ -73,25 +81,20 @@ DP 45:01:00 N 006:01:00 E
 
 Upstream `main`: `(?(1371.6m) → ?(4500.0FT AMSL))`. Ours: `(4500 ft AMSL → 4500 ft AMSL)`.
 
-- **Change:** `numeric_prefix_len()` and `Number` in `src/altitude.rs`. Decimals round to whole feet, decimal metres convert before rounding, whole numbers keep upstream's integer path, malformed decimals such as `4500.0.5FT` stay `Other`.
-- **Test:** `parse_decimal` and `parse_malformed_decimal` in `src/altitude.rs`; Python: `test_altitudes` in `tests/python/test_openair.py`.
-- **Gap:** no fixture with decimal altitudes in `example_data/`; name the source file for the upstream issue.
-- **Recommendation: offer it**, after item 1, as an issue asking whether upstream wants rounding to whole feet (the `Altitude` variants are `i32` feet, so the alternative is a new variant, which would change the serde shape for everyone).
+- **Against it:** the v2 spec's altitudes are whole numbers (`300ft`, `1500m`); none of the five files in `example_data/`, French ones included, has a decimal altitude; nothing fails; and the change is 60 lines plus a design choice (round to whole feet, or a new `Altitude` variant that changes the serde shape for every user).
+- **Recommendation: do not send.** Keep `parse_decimal` and `parse_malformed_decimal` here. Reconsider only if upstream users report it.
 
-#### 3. serde `Deserialize` for the airspace types (part of `8fabade`)
+#### 3. serde `Deserialize` for the airspace types (part of `8fabade`): keep in the fork
 
-Upstream derives only `Serialize`, so its JSON cannot be read back. We derive `Deserialize` on `Airspace`, `Altitude`, `Coord`, `Geometry`, `PolygonSegment`, `Arc`, `ArcSegment`, `Direction` and `ActivationTimes`, and hand-write it for `Class` and `AirspaceType` through their `parse()`, so an unknown token comes back as `Unknown` and an empty one is an error. `write_string()` and `write_file()` in Python depend on it.
+Upstream derives only `Serialize`. We derive `Deserialize` on the airspace types and hand-write it for `Class` and `AirspaceType`, because Python's `write_string()` and `write_file()` take dicts. Tested by `json_roundtrip_fixtures` and `deserialize_rejects_empty_class` in `tests/serde.rs`.
 
-Repro (Rust, `--features serde`): `serde_json::from_str::<openair::Airspace>(&serde_json::to_string(&airspace)?)` does not compile upstream.
+- **Recommendation: do not send.** Nobody upstream has asked for it, and it adds two hand-written `Deserialize` implementations for them to maintain. It is the price of our Python writer, not a gap in theirs.
 
-- **Test:** `json_roundtrip_fixtures` (every `example_data/` file through JSON and back) and `deserialize_rejects_empty_class` in `tests/serde.rs`. The round trip needs `serde_json`'s `float_roundtrip` feature in `[dev-dependencies]`.
-- **Recommendation: offer it, lowest priority.** A feature, not a fix; ask in an issue first whether upstream wants it. It costs upstream nothing in shape, and accepting it would shrink our diff to the `python` feature.
+#### 4. Two upstream doc slips: the only thing worth sending, and only by hand
 
-#### 4. Two upstream doc slips found on the way
-
-- Upstream `README.md`'s writing example still has `name: "Example Zone".to_string()`; `name` is `Option<String>` since #48, so the example does not compile. Our copy in `docs/reference/upstream-readme.md` has `Some(...)`.
-- The crate docs in `src/lib.rs` (upstream and ours) still link the dead WinPilot page that #49 replaced in the README.
-- **Recommendation: offer as one small docs PR** if the owner sends anything else upstream; not worth a PR on its own.
+- Upstream `README.md`'s writing example has `name: "Example Zone".to_string()`; `name` is `Option<String>` since #48, so a reader who copies it gets a type error. The fix is `Some("Example Zone".to_string())`, as in our `docs/reference/upstream-readme.md`.
+- The crate docs in `src/lib.rs` (upstream and ours) still link the dead WinPilot page; #49 replaced the same link in the README with the Naviter spec.
+- **Recommendation: optional.** A two-line docs PR that the owner can write and check by eye in a minute, no agent needed. Skip it if even that feels like noise; nothing breaks for upstream's users at runtime.
 
 ### Python-only
 
@@ -101,7 +104,7 @@ Repro (Rust, `--features serde`): `serde_json::from_str::<openair::Airspace>(&se
 
 - **`lib.rs` split** (`fe86e46`): a move with no change in behaviour, made for our per-file token budget. Upstream has no such budget. Offering it would make our future merges conflict-free, but it is a layout choice for upstream's maintainers; **do not offer** unless they ask.
 - **`tests/french_extensions.rs`** (`2ccb753`): checks that French `AC` tokens (`FFVL`, `ZSM`, `NOTAM`, ...) survive as `Class::Unknown`. Upstream's `France.txt` snapshot covers the same path. **Keep here.**
-- **Doc path in an `altitude.rs` comment** pointing at `docs/reference/upstream-readme.md`. **Keep here**; revert it to `README` if item 2 goes upstream.
+- **Doc path in an `altitude.rs` comment** pointing at `docs/reference/upstream-readme.md`. **Keep here.**
 
 ## Next review
 
