@@ -5,7 +5,8 @@ draw every geometry as a ring of points. Arcs (``DB``) and arc segments
 (``DA``) are interpolated on a sphere, one point every `ARC_STEP_DEGREES`; a
 circle (``DC``) becomes `CIRCLE_POINTS` points.
 
-Points are ``(lat, lng)`` tuples in decimal degrees.
+Points are ``(lat, lng)`` tuples in decimal degrees. Both exports write them
+rounded by `round_coordinate`, to `COORDINATE_DECIMALS` places.
 
 A shape that crosses the antimeridian (180 degrees of longitude) has points on
 both sides of it, and drawn on a flat map its ring spans the whole world.
@@ -36,11 +37,22 @@ ARC_STEP_DEGREES = 5.0
 # Points on the ring of a circle.
 CIRCLE_POINTS = 36
 
+# Decimal places of a written coordinate: 1e-7 degrees is about 1 cm.
+COORDINATE_DECIMALS = 7
+
 # Metres per degree of latitude used for circles.
 _METERS_PER_DEGREE = 111320.0
 
 # Counterclockwise as the model has it ("CCW") and as the ``V D=-`` record does.
 _CCW_TOKENS = {"CCW", "-"}
+
+
+def round_coordinate(value: float) -> float:
+    """Round a written coordinate to `COORDINATE_DECIMALS` places.
+
+    A value that rounds to zero is 0.0, never -0.0.
+    """
+    return round(value, COORDINATE_DECIMALS) + 0.0
 
 
 def _is_clockwise(direction: str) -> bool:
@@ -236,12 +248,14 @@ __all__ = [
     "ANTIMERIDIAN",
     "ARC_STEP_DEGREES",
     "CIRCLE_POINTS",
+    "COORDINATE_DECIMALS",
     "LatLng",
     "RingPart",
     "circle_to_points",
     "interpolate_arc",
     "interpolate_arc_segment",
     "polygon_to_points",
+    "round_coordinate",
     "segment_to_points",
     "split_line_at_antimeridian",
     "split_ring_at_antimeridian",

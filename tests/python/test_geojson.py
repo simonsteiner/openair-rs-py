@@ -121,6 +121,17 @@ class TestGeometry:
         assert len(ring) == 21
         assert ring[0] == ring[-1] == [8.0, 46.0]
 
+    def test_coordinates_are_rounded_to_7_decimals(self) -> None:
+        # the same circle as the KML test: points near 0 on both axes
+        geom = CircleGeometry(centerpoint={"lat": 0.0, "lng": 0.0}, radius=1.0)
+        [feature] = features([Airspace(name="C", class_="R", geom=geom)])
+        [ring] = feature["geometry"]["coordinates"]
+        assert [0.0166367, 0.0] in ring
+        assert all(value == round(value, 7) for position in ring for value in position)
+        # a value rounded to zero is written 0.0, not -0.0
+        assert "-0.0," not in json.dumps(ring)
+        assert "-0.0]" not in json.dumps(ring)
+
     def test_parsed_arc_records(self) -> None:
         text = (
             "AC R\nAN ARC\nAL GND\nAH FL 95\n"
