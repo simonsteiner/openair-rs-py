@@ -89,7 +89,7 @@ class TestGeometry:
             "coordinates": [[8.4, 46.9], [8.5, 46.95]],
         }
         assert feature["properties"]["geometryType"] == "line"
-        assert feature["properties"]["color"] == "#FF0000"
+        assert feature["properties"]["color"] == "#ff0000"
         assert feature["properties"]["description"] == "Cable (Danger) - Line Obstacle"
 
     def test_circle_becomes_polygon_approximation(self) -> None:
