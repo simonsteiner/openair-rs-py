@@ -6,7 +6,7 @@ Reviewed on 2026-12-13 against upstream `main` at `40171ad` (Pin dependencies, #
 
 ## Where we stand
 
-- **Sync point:** upstream tag `v0.6.0` (`4c624ef`), merged in `ba85454`. `Cargo.toml` still says `0.6.0`.
+- **Sync point:** upstream tag `v0.6.1` (`0ea1310`), merged in `a4962e9`; before that `v0.6.0` (`4c624ef`), merged in `ba85454`. `Cargo.toml` says `0.6.1`.
 - **Upstream since then:** one release, `v0.6.1` (2026-09-27), whose only code change is #55. Everything after it on `main` is CI, Renovate and dependency pinning. No change to the serde shape, the public API or the MSRV (`.clippy.toml` `msrv = "1.88.0"`, `rust-toolchain.toml` `1.90.0` on both sides).
 - **Our Rust changes on top of `v0.6.0`:** padded latitude degrees, decimal altitudes, serde `Deserialize`, the `SP`/`SB`/`AT` header fix (now upstream as #55), the `python` feature and `src/python.rs`, and a split of `lib.rs` into `airspace.rs`, `parser.rs` and `writer.rs` with no change in behaviour.
 
@@ -14,7 +14,7 @@ Reviewed on 2026-12-13 against upstream `main` at `40171ad` (Pin dependencies, #
 
 | Upstream change | Have it? | Recommendation | Python dict shape |
 | --- | --- | --- | --- |
-| #55 `3cc8ceb`: ignore `SP`/`SB`/`AT` in header-based separation (release `v0.6.1`, `0ea1310`) | Yes. Our `e81af7f` is the same patch, sent upstream as #55; `src/parser.rs` and `tests/parser.rs` match it line for line | **Take as a merge of tag `v0.6.1`** to record the sync point. No code change | None |
+| #55 `3cc8ceb`: ignore `SP`/`SB`/`AT` in header-based separation (release `v0.6.1`, `0ea1310`) | Yes. Our `e81af7f` is the same patch, sent upstream as #55; `src/parser.rs` and `tests/parser.rs` match it line for line | **Taken:** tag `v0.6.1` merged in `a4962e9` to record the sync point. No code change | None |
 | #57 `0f2b873`: trusted publishing release workflow to crates.io | No | **Skip.** We never publish to crates.io, and `release.yml` and `publish.yml` already do this for PyPI | None |
 | #28, `bb765e5`, `e0b622e`, `0455d98`: Renovate replaces Dependabot, nightly rustfmt toolchain in a CI variable `RUST_NIGHTLY_VERSION`, commit `Cargo.lock` | Partly: we commit `Cargo.lock` and pin the nightly in `docs/setup.md` and CI | **Skip.** Our Dependabot covers Actions and uv; Rust gets security updates only, on purpose (`.github/dependabot.yml`) | None |
 | #59 `40171ad`: pin dev-dependencies to exact versions (`criterion =0.7.0`, `insta =1.49.0`, ...) | No | **Skip.** `Cargo.lock` already pins them for our builds; exact requirements only add merge noise | None |
@@ -22,7 +22,7 @@ Reviewed on 2026-12-13 against upstream `main` at `40171ad` (Pin dependencies, #
 | Open #61 (Renovate): lock file maintenance | Not merged upstream | **Skip.** Our `Cargo.lock` is ours | None |
 | Open issue #6: handling invalid airspaces (one bad airspace fails the file) | Same behaviour: `parse_airspaces()` in `src/python.rs` stops at the first error | **Watch.** If upstream lets the iterator continue after an error, a `skip_invalid` option for Python becomes possible | Would add an option, not a key |
 
-### How to take `v0.6.1`
+### How `v0.6.1` was taken
 
 `git merge upstream-tags/v0.6.1` (upstream's tag, fetched into a ref outside `refs/tags/` as under "Next review", since our own release tags use the same names) conflicts only in `src/lib.rs`: upstream changed the header loop that our `lib.rs` split moved to `src/parser.rs`, and `parser.rs` already has the change. Resolve with our `src/lib.rs`. The merge also brings upstream's `v0.6.1` entry into the upstream section of `CHANGELOG.md` and sets `Cargo.toml` to `0.6.1`, as `Cargo.toml` tracks upstream; refresh `Cargo.lock` with `cargo update -p openair`. Our `### Unreleased` gets one line: Rust core synced with upstream `v0.6.1`, no change in behaviour.
 

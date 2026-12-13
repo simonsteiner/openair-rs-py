@@ -15,6 +15,8 @@ Possible log types:
 
 ### Unreleased
 
+- [changed] Rust core synced with upstream glide-rs/openair-rs v0.6.1. No change in behaviour: its one fix, glide-rs/openair-rs#55 (display records between header records), is the one 0.2.0 already carried
+
 ### v0.3.1 (2026-12-13)
 
 - [changed] GeoJSON coordinates are rounded to 7 decimal places (about 1 cm), as the KML's already were, instead of written at full float precision: the GeoJSON for `example_data/` is 70 % of its size (`Switzerland.txt`: 455 KB to 329 KB), and no position moves by more than 5e-8 degrees. `openair.geometry.round_coordinate` and `COORDINATE_DECIMALS` do the rounding for both exports
