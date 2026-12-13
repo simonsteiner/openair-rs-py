@@ -15,6 +15,8 @@ Possible log types:
 
 ### Unreleased
 
+### v0.3.1 (2026-12-13)
+
 - [changed] GeoJSON coordinates are rounded to 7 decimal places (about 1 cm), as the KML's already were, instead of written at full float precision: the GeoJSON for `example_data/` is 70 % of its size (`Switzerland.txt`: 455 KB to 329 KB), and no position moves by more than 5e-8 degrees. `openair.geometry.round_coordinate` and `COORDINATE_DECIMALS` do the rounding for both exports
 - [fixed] `LINE_OBSTACLE_COLOR` is `#ff0000`, lower case like the rest of `openair.colors`, so the GeoJSON `color` property no longer mixes cases
 - [fixed] `docs/geojson-kml-export.md`: each app's steps now say to read `MultiPolygon` and `MultiLineString` in the map's JavaScript, airspace-viewer prints names in four places, not two, and needs only `AIRSPACE_COLORS` and `DEFAULT_COLOR`; the KML check against simplekml gives its tolerances

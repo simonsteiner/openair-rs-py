@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "openair-rs-py"
-version = "0.3.0"
+version = "0.3.1"
 description = "Fast, typed Python bindings for reading and writing OpenAir airspace files, powered by the Rust openair crate"
 readme = "README.md"
 requires-python = ">=3.10"
