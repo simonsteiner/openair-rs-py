@@ -23,7 +23,7 @@ AIRSPACE_COLORS: dict[str, str] = {
 DEFAULT_COLOR = "#999999"
 
 # A two-point polygon is drawn as a line obstacle (a cable, a power line).
-LINE_OBSTACLE_COLOR = "#FF0000"
+LINE_OBSTACLE_COLOR = "#ff0000"
 
 
 def get_airspace_color(airspace_class: str) -> str:

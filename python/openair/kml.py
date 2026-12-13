@@ -37,8 +37,10 @@ from xml.sax.saxutils import escape
 
 from openair.colors import LINE_OBSTACLE_COLOR, get_airspace_color
 from openair.geometry import (
+    COORDINATE_DECIMALS,
     circle_to_points,
     polygon_to_points,
+    round_coordinate,
     split_line_at_antimeridian,
     split_ring_parts_at_antimeridian,
 )
@@ -112,11 +114,12 @@ def _starts_at_ground(lower_bound: Altitude) -> bool:
 def _decimal(value: float) -> str:
     """Return a number as a plain decimal of at most 7 places (about 1 cm).
 
+    It is rounded as the GeoJSON is, by `openair.geometry.round_coordinate`.
     ``repr`` would write small numbers with an exponent (``2.7e-05``), which
     KML coordinates do not allow.
     """
-    text = f"{value:.7f}".rstrip("0").rstrip(".")
-    return "0" if text == "-0" else text
+    text = f"{round_coordinate(value):.{COORDINATE_DECIMALS}f}"
+    return text.rstrip("0").rstrip(".")
 
 
 def _coordinates(positions: Iterable[Position]) -> str:

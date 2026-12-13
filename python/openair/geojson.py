@@ -17,6 +17,7 @@ Each airspace becomes one feature. Its properties are:
 - ``color``: the colour of the display class (see `openair.colors`)
 - ``geometryType``: ``"line"``, only on a line obstacle
 
+Coordinates are rounded to 7 decimal places (about 1 cm), as in the KML.
 A polygon or circle becomes a closed ``Polygon`` whose ring runs
 counterclockwise, as RFC 7946 asks. A polygon of two distinct points is a line
 obstacle (a cable, a power line) and becomes a ``LineString``. An airspace
@@ -35,6 +36,7 @@ from openair.geometry import (
     LatLng,
     circle_to_points,
     polygon_to_points,
+    round_coordinate,
     split_line_at_antimeridian,
     split_ring_at_antimeridian,
 )
@@ -52,8 +54,8 @@ logger = logging.getLogger(__name__)
 
 
 def _positions(points: Iterable[tuple[float, float]]) -> list[list[float]]:
-    """Return points as GeoJSON positions, which are ``[lng, lat]``."""
-    return [[lng, lat] for lat, lng in points]
+    """Return points as GeoJSON positions, ``[lng, lat]`` rounded to 7 places."""
+    return [[round_coordinate(lng), round_coordinate(lat)] for lat, lng in points]
 
 
 def _ring(coordinates: list[list[float]]) -> list[list[float]]:

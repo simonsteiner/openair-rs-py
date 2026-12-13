@@ -103,8 +103,8 @@ long. A ring that crosses the antimeridian is also cut where it touches it,
 from either side, into parts that meet there, so no ring touches itself; one
 that only touches it is not cut. A shape that does not cross
 keeps its single `Polygon` or `LineString`, and every point whose longitude
-needed no move keeps its value: the output for every file in `example_data/`
-(none crosses) is byte-for-byte what it was. A point that is moved is given on
+needed no move keeps its value: the cut changes nothing in the output for any
+file in `example_data/` (none crosses). A point that is moved is given on
 the side of its neighbours (179, -180, 179 comes out as 179, 180, 179), since
 as given it wraps the map too. Two cases are left as they were: a ring around a
 pole, which has no inside on either side to cut it into, and a
@@ -125,6 +125,24 @@ goes the long way round. Parts that each stay on one side are within the
 reference and draw the same in every viewer. This was not tried in Google
 Earth.
 
+**Coordinates have 7 decimals.** Both apps wrote GeoJSON positions at full
+float precision, up to 17 significant digits. Since 0.3.1 they are rounded to
+7 decimal places (about 1 cm), the same rounding the KML uses:
+`round_coordinate` in `openair.geometry` does it for both exports, and a value
+that rounds to zero is `0.0`, not `-0.0`. For `example_data/`, written with
+`json.dumps`, every property and every geometry type stays the same, no
+position moves by more than 5e-8 degrees, and the KML is byte-for-byte what
+0.3.0 wrote:
+
+| File | Airspaces | GeoJSON in 0.3.0 | GeoJSON in 0.3.1 |
+| --- | ---: | ---: | ---: |
+| `France.txt` | 1,646 | 3,551,701 bytes | 2,428,571 bytes |
+| `Germany.txt` | 677 | 716,055 bytes | 537,346 bytes |
+| `Germany_Border.txt` | 11 | 114,057 bytes | 73,841 bytes |
+| `Switzerland.txt` | 334 | 455,335 bytes | 328,997 bytes |
+| `pao2025.txt` | 148 | 379,918 bytes | 258,069 bytes |
+| All five | 2,816 | 5,217,066 bytes | 3,626,824 bytes (70 %) |
+
 **Logging.** A library does not print and cannot use an app's logging helper.
 `openair.geojson` and `openair.kml` log on loggers of those names: a warning
 for each airspace that is skipped. There is no `verbose` parameter.
@@ -140,7 +158,8 @@ install. The document is a flat list of placemarks with a handful of elements;
 a KML library adds nothing a few f-strings do not.
 
 The geometry is the same as airspace-viewer's, checked position by position
-against its simplekml output for nine files: an airspace from the ground is one
+against its simplekml output for nine files, with positions equal within the
+7 decimals below and altitudes within 0.1 m: an airspace from the ground is one
 polygon extruded down from its upper bound, an airspace above the ground is a
 `MultiGeometry` of top, bottom and walls, a two-point polygon is a line.
 
@@ -155,12 +174,13 @@ Six things differ, on purpose:
   `Unnamed airspace`.
 - **Coordinates are plain decimals of at most 7 places** (about 1 cm). Python's
   `repr` wrote a number below 1e-4 with an exponent, which KML does not allow.
-  It also takes France down to 12.0 MB.
+  It also takes France down to 12.0 MB. The GeoJSON is rounded the same way
+  since 0.3.1; see "Coordinates have 7 decimals" above.
 - **Altitudes are rounded to 0.1 m,** as the GeoJSON's metres already were:
   both exports take them from `altitude_to_numeric`. airspace-viewer's KML
   wrote the conversion unrounded, so `8202ft` was 2499.9696 m and is 2500 m.
-  The difference is at most 5 cm; it moves 995 of the 2,548 airspaces in
-  airspace-viewer's example files.
+  The difference is at most 49.6 mm; it moves 995 of the 2,548 airspaces in
+  airspace-viewer's 14 example files.
 - **An airspace across the antimeridian is cut** into one solid per part, with
   no wall along the cut, even when it starts at the ground; see "Shapes are
   cut at the antimeridian" above.
@@ -170,7 +190,10 @@ Six things differ, on purpose:
 **The palette is here; the CSS, JavaScript and legend generators are not.**
 Both exports write a colour into their output, and both apps used the same
 eleven colours, so `AIRSPACE_COLORS`, `DEFAULT_COLOR` and `get_airspace_color`
-moved to `openair.colors`. Generating a stylesheet, a JavaScript object or
+moved to `openair.colors`. Every colour there is lower-case `#rrggbb`;
+in 0.3.0 the line obstacle colour alone was `#FF0000`, so the GeoJSON `color`
+property mixed cases, and it is `#ff0000` since 0.3.1 (the 19 line obstacles
+in `example_data/Switzerland.txt`). Generating a stylesheet, a JavaScript object or
 legend rows from the palette is a web page's business, and only airspace-viewer
 calls those functions.
 
@@ -226,9 +249,17 @@ Both need a release of this package that contains these modules, and then
 3. Drop `verbose=self.verbose` from the three `convert_airspace_to_geojson`
    calls. To see what the conversion skips, configure the `openair.geojson`
    logger.
-4. Expect on the map: arcs drawn, `UNC` + `OFR` and `UNC` + `GSEC` in colour,
+4. Read `MultiPolygon` and `MultiLineString` geometries as well as `Polygon`
+   and `LineString` in the map's JavaScript: a shape cut at the antimeridian
+   comes in parts (see "Shapes are cut at the antimeridian"). Code that reads
+   only `Polygon` misses a click inside such an airspace, and code that fills
+   by anything but the type `LineString` fills a cut line obstacle like an
+   area. Repro: a circle centred at `V X=17:00:00 S 179:59:00 E` with `DC 5`
+   is a `MultiPolygon` with parts of 24 and 18 positions.
+5. Expect on the map: arcs drawn, `UNC` + `OFR` and `UNC` + `GSEC` in colour,
    and repeated points gone from outlines. The route and service tests pass
-   unchanged: the GeoJSON for its fixtures is identical.
+   unchanged: for its fixtures the GeoJSON has the same properties and shapes,
+   with positions rounded to 7 decimals since 0.3.1, which no test compares.
 
 ### airspace-viewer
 
@@ -239,19 +270,29 @@ Both need a release of this package that contains these modules, and then
    `openair.model`, `convert_airspace_to_geojson` from `openair.geojson` and
    `convert_airspace_to_kml` from `openair.kml`.
 3. Keep `app/utils/airspace_colors.py` for its generators, but import
-   `AIRSPACE_COLORS`, `DEFAULT_COLOR` and `get_airspace_color` from
-   `openair.colors` instead of defining them.
-4. Names can be `null` in the GeoJSON now. `app/static/js/airspace.js` prints
-   `props.name` in two places and needs a fallback; `tests/test_routes.py`
+   `AIRSPACE_COLORS` and `DEFAULT_COLOR` from `openair.colors` instead of
+   defining them. Once the converters are gone nothing in the app calls
+   `get_airspace_color`; import it only where something still does.
+4. Names can be `null` in the GeoJSON now. The map prints the name in four
+   places, as `props.name` twice in `app/static/js/airspace.js` and as
+   `p.name` twice in `app/static/js/side_view.js`, and each needs a fallback; `tests/test_routes.py`
    looks the unnamed airspace up as `props[""]`, which becomes `props[None]`.
-5. In `tests/test_openair_types.py`, keep `test_every_example_parses` (it
+5. Read `MultiPolygon` as well as `Polygon` wherever the map's JavaScript
+   tests the geometry type: a shape cut at the antimeridian comes in parts.
+   In `app/static/js/airspace.js` that is the lookup of the airspace under a
+   click, for the popup and the side views, which otherwise misses it, and
+   `isCircleFeature` with the circle sort in `addAirspaces`, which otherwise
+   draws a cut circle under larger airspaces instead of on top. Keep line
+   obstacles unfilled for `MultiLineString` too. xctsk-viewer step 4 gives a
+   repro.
+6. In `tests/test_openair_types.py`, keep `test_every_example_parses` (it
    covers the app's own example files) with the import changed, and delete the
    rest, which is ported here. `display_class` now takes `(ac, ay)`.
-6. To keep conversion diagnostics, route the `openair` logger through
+7. To keep conversion diagnostics, route the `openair` logger through
    `app/utils/logging_utils.py`.
-7. Expect: `AC UNC` airspaces with a type such as `FIS` or `TMA` are listed
+8. Expect: `AC UNC` airspaces with a type such as `FIS` or `TMA` are listed
    under that type in the statistics instead of under `UNC`; airspaces above
    the ground are coloured in the KML.
-8. Its ADR 0001 (map legacy classes in the app, not with
+9. Its ADR 0001 (map legacy classes in the app, not with
    `normalize_legacy_classes`) still describes the approach, but the mapping
    now lives in `openair.model`; the ADR should say so.

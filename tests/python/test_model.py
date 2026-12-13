@@ -5,6 +5,7 @@ their own copies of this code.
 """
 
 import ast
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -12,7 +13,12 @@ from pathlib import Path
 import pytest
 
 import openair
-from openair.colors import AIRSPACE_COLORS, DEFAULT_COLOR, get_airspace_color
+from openair.colors import (
+    AIRSPACE_COLORS,
+    DEFAULT_COLOR,
+    LINE_OBSTACLE_COLOR,
+    get_airspace_color,
+)
 from openair.model import (
     Airspace,
     Altitude,
@@ -168,6 +174,11 @@ class TestDisplayClass:
         assert get_airspace_color("CTR") == "#f44336"
         assert get_airspace_color("D") == "#9c27b0"
         assert get_airspace_color("FOO") == DEFAULT_COLOR == "#999999"
+
+    def test_every_colour_is_lower_case(self) -> None:
+        # one spelling, so the GeoJSON "color" property compares as text
+        colours = [*AIRSPACE_COLORS.values(), DEFAULT_COLOR, LINE_OBSTACLE_COLOR]
+        assert all(re.fullmatch("#[0-9a-f]{6}", colour) for colour in colours)
 
 
 class TestConvertRawAirspace:
