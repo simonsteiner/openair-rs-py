@@ -57,6 +57,7 @@ cargo run --example parse_file example_data/Switzerland.txt  # parse a fixture f
 - **Stable `cargo fmt` is wrong here.** `.rustfmt.toml` uses unstable options that only `cargo +nightly-2025-10-18 fmt` applies, and CI checks with that nightly.
 - **Rust tests need `--features serde`** for the serde snapshot tests; the bindings need `--features python`, which maturin enables by itself.
 - **A height without a unit is feet AMSL.** `AH 2300 MSL` and `AH 4572` are both feet, as the OpenAir spec says.
+- **Upstream's tags have our tag names.** Upstream's `v0.3.1` is not ours; `git fetch upstream --tags` puts theirs in `refs/tags/`, where a push would publish them. Fetch them as `docs/upstream.md` says.
 - **`gh` defaults to the upstream repo in this fork.** Pass `--repo simonsteiner/openair-rs-py` to `gh pr` and `gh issue` commands.
 
 ## Docs
@@ -65,6 +66,7 @@ cargo run --example parse_file example_data/Switzerland.txt  # parse a fixture f
 - `docs/setup.md`: read before building, running hooks, or when a tool disagrees with CI.
 - `docs/releasing.md`: read before touching the release or publish workflows or cutting a release.
 - `docs/geojson-kml-export.md`: read before changing `openair.model`, `geojson`, `kml`, `geometry`, `antimeridian` or `colors`; it records which behaviour was chosen where the two apps this code came from differed.
+- `docs/upstream.md`: read before syncing with upstream glide-rs/openair-rs or sending a fix there; where the fork stands and what to take or offer.
 - `docs/reference/`: the OpenAir format spec (`openair-format.txt`) and the upstream crate README; read when parser behaviour is in question.
 - `CHANGELOG.md`: release notes and the `### Unreleased` section to add to.
 - `GLOSSARY.md`: domain terms; use them in code, docs and commit messages.
