@@ -144,7 +144,7 @@ against its simplekml output for nine files: an airspace from the ground is one
 polygon extruded down from its upper bound, an airspace above the ground is a
 `MultiGeometry` of top, bottom and walls, a two-point polygon is a line.
 
-Five things differ, on purpose:
+Six things differ, on purpose:
 
 - **Airspaces above the ground are coloured.** simplekml dropped the styles of
   polygons inside a `MultiGeometry`, so those placemarks had no `styleUrl` and
@@ -156,6 +156,11 @@ Five things differ, on purpose:
 - **Coordinates are plain decimals of at most 7 places** (about 1 cm). Python's
   `repr` wrote a number below 1e-4 with an exponent, which KML does not allow.
   It also takes France down to 12.0 MB.
+- **Altitudes are rounded to 0.1 m,** as the GeoJSON's metres already were:
+  both exports take them from `altitude_to_numeric`. airspace-viewer's KML
+  wrote the conversion unrounded, so `8202ft` was 2499.9696 m and is 2500 m.
+  The difference is at most 5 cm; it moves 995 of the 2,548 airspaces in
+  airspace-viewer's example files.
 - **An airspace across the antimeridian is cut** into one solid per part, with
   no wall along the cut, even when it starts at the ground; see "Shapes are
   cut at the antimeridian" above.

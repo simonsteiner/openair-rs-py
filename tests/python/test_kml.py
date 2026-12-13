@@ -118,6 +118,11 @@ class TestSolid:
             [1524.0, 1524.0, 2895.6, 2895.6, 1524.0]
         )
 
+    def test_altitudes_are_rounded_to_a_tenth_of_a_metre(self) -> None:
+        # the same metres as the GeoJSON gives: 8202 ft is 2499.9696 m unrounded
+        mark = placemark(airspace(GND, Altitude(AltitudeType.FEET_AMSL, 8202)))
+        assert {position[2] for position in positions(mark)} == {2500.0}
+
     def test_heights_above_ground_are_relative_to_ground(self) -> None:
         lower = Altitude(AltitudeType.FEET_AGL, 1000)
         mark = placemark(airspace(lower, Altitude(AltitudeType.FEET_AGL, 2000)))
