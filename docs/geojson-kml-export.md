@@ -273,15 +273,18 @@ Both need a release of this package that contains these modules, and then
    `AIRSPACE_COLORS` and `DEFAULT_COLOR` from `openair.colors` instead of
    defining them. Once the converters are gone nothing in the app calls
    `get_airspace_color`; import it only where something still does.
-4. Names can be `null` in the GeoJSON now. The map prints `props.name` in four
-   places, two in `app/static/js/airspace.js` and two in
-   `app/static/js/side_view.js`, and each needs a fallback; `tests/test_routes.py`
+4. Names can be `null` in the GeoJSON now. The map prints the name in four
+   places, as `props.name` twice in `app/static/js/airspace.js` and as
+   `p.name` twice in `app/static/js/side_view.js`, and each needs a fallback; `tests/test_routes.py`
    looks the unnamed airspace up as `props[""]`, which becomes `props[None]`.
 5. Read `MultiPolygon` as well as `Polygon` wherever the map's JavaScript
-   looks up the airspace under a click, for the popup and the side views: a
-   shape cut at the antimeridian comes in parts, and lookup that reads only
-   `Polygon` misses it. Keep line obstacles unfilled for `MultiLineString`
-   too. xctsk-viewer step 4 gives a repro.
+   tests the geometry type: a shape cut at the antimeridian comes in parts.
+   In `app/static/js/airspace.js` that is the lookup of the airspace under a
+   click, for the popup and the side views, which otherwise misses it, and
+   `isCircleFeature` with the circle sort in `addAirspaces`, which otherwise
+   draws a cut circle under larger airspaces instead of on top. Keep line
+   obstacles unfilled for `MultiLineString` too. xctsk-viewer step 4 gives a
+   repro.
 6. In `tests/test_openair_types.py`, keep `test_every_example_parses` (it
    covers the app's own example files) with the import changed, and delete the
    rest, which is ported here. `display_class` now takes `(ac, ay)`.
