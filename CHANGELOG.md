@@ -15,6 +15,8 @@ Possible log types:
 
 ### Unreleased
 
+- [fixed] `docs/geojson-kml-export.md`: each app's steps now say to read `MultiPolygon` and `MultiLineString` in the map's JavaScript, airspace-viewer prints names in four places, not two, and needs only `AIRSPACE_COLORS` and `DEFAULT_COLOR`; the KML check against simplekml gives its tolerances
+
 ### v0.3.0 (2026-12-13)
 
 - [added] `openair.geojson.convert_airspace_to_geojson()`: airspaces as a GeoJSON `FeatureCollection` for drawing on a map. Arcs (`DA`, `DB`) and circles become points; a two-point polygon becomes a `LineString`; each feature carries the display class, the altitudes as text and in metres, and a colour

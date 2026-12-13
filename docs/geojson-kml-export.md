@@ -140,7 +140,8 @@ install. The document is a flat list of placemarks with a handful of elements;
 a KML library adds nothing a few f-strings do not.
 
 The geometry is the same as airspace-viewer's, checked position by position
-against its simplekml output for nine files: an airspace from the ground is one
+against its simplekml output for nine files, with positions equal within the
+7 decimals below and altitudes within 0.1 m: an airspace from the ground is one
 polygon extruded down from its upper bound, an airspace above the ground is a
 `MultiGeometry` of top, bottom and walls, a two-point polygon is a line.
 
@@ -159,8 +160,8 @@ Six things differ, on purpose:
 - **Altitudes are rounded to 0.1 m,** as the GeoJSON's metres already were:
   both exports take them from `altitude_to_numeric`. airspace-viewer's KML
   wrote the conversion unrounded, so `8202ft` was 2499.9696 m and is 2500 m.
-  The difference is at most 5 cm; it moves 995 of the 2,548 airspaces in
-  airspace-viewer's example files.
+  The difference is at most 49.6 mm; it moves 995 of the 2,548 airspaces in
+  airspace-viewer's 14 example files.
 - **An airspace across the antimeridian is cut** into one solid per part, with
   no wall along the cut, even when it starts at the ground; see "Shapes are
   cut at the antimeridian" above.
@@ -226,7 +227,14 @@ Both need a release of this package that contains these modules, and then
 3. Drop `verbose=self.verbose` from the three `convert_airspace_to_geojson`
    calls. To see what the conversion skips, configure the `openair.geojson`
    logger.
-4. Expect on the map: arcs drawn, `UNC` + `OFR` and `UNC` + `GSEC` in colour,
+4. Read `MultiPolygon` and `MultiLineString` geometries as well as `Polygon`
+   and `LineString` in the map's JavaScript: a shape cut at the antimeridian
+   comes in parts (see "Shapes are cut at the antimeridian"). Code that reads
+   only `Polygon` misses a click inside such an airspace, and code that fills
+   by anything but the type `LineString` fills a cut line obstacle like an
+   area. Repro: a circle centred at `V X=17:00:00 S 179:59:00 E` with `DC 5`
+   is a `MultiPolygon` with parts of 24 and 18 positions.
+5. Expect on the map: arcs drawn, `UNC` + `OFR` and `UNC` + `GSEC` in colour,
    and repeated points gone from outlines. The route and service tests pass
    unchanged: the GeoJSON for its fixtures is identical.
 
@@ -239,19 +247,26 @@ Both need a release of this package that contains these modules, and then
    `openair.model`, `convert_airspace_to_geojson` from `openair.geojson` and
    `convert_airspace_to_kml` from `openair.kml`.
 3. Keep `app/utils/airspace_colors.py` for its generators, but import
-   `AIRSPACE_COLORS`, `DEFAULT_COLOR` and `get_airspace_color` from
-   `openair.colors` instead of defining them.
-4. Names can be `null` in the GeoJSON now. `app/static/js/airspace.js` prints
-   `props.name` in two places and needs a fallback; `tests/test_routes.py`
+   `AIRSPACE_COLORS` and `DEFAULT_COLOR` from `openair.colors` instead of
+   defining them. Once the converters are gone nothing in the app calls
+   `get_airspace_color`; import it only where something still does.
+4. Names can be `null` in the GeoJSON now. The map prints `props.name` in four
+   places, two in `app/static/js/airspace.js` and two in
+   `app/static/js/side_view.js`, and each needs a fallback; `tests/test_routes.py`
    looks the unnamed airspace up as `props[""]`, which becomes `props[None]`.
-5. In `tests/test_openair_types.py`, keep `test_every_example_parses` (it
+5. Read `MultiPolygon` as well as `Polygon` wherever the map's JavaScript
+   looks up the airspace under a click, for the popup and the side views: a
+   shape cut at the antimeridian comes in parts, and lookup that reads only
+   `Polygon` misses it. Keep line obstacles unfilled for `MultiLineString`
+   too. xctsk-viewer step 4 gives a repro.
+6. In `tests/test_openair_types.py`, keep `test_every_example_parses` (it
    covers the app's own example files) with the import changed, and delete the
    rest, which is ported here. `display_class` now takes `(ac, ay)`.
-6. To keep conversion diagnostics, route the `openair` logger through
+7. To keep conversion diagnostics, route the `openair` logger through
    `app/utils/logging_utils.py`.
-7. Expect: `AC UNC` airspaces with a type such as `FIS` or `TMA` are listed
+8. Expect: `AC UNC` airspaces with a type such as `FIS` or `TMA` are listed
    under that type in the statistics instead of under `UNC`; airspaces above
    the ground are coloured in the KML.
-8. Its ADR 0001 (map legacy classes in the app, not with
+9. Its ADR 0001 (map legacy classes in the app, not with
    `normalize_legacy_classes`) still describes the approach, but the mapping
    now lives in `openair.model`; the ADR should say so.
